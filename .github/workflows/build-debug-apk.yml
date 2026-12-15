@@ -70,4 +70,4 @@ jobs:
       with:
         name: debug-apk
         path: android/OsmAnd/build/outputs/apk/*/*/*.apk
-        retention-days: 90
+        retention-days: 7
