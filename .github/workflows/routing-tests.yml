@@ -37,6 +37,12 @@ jobs:
         working-directory: android
         run: chmod +x gradlew
 
+      - name: Patch memory requirements
+        working-directory: android
+        run: |
+          printf "\norg.gradle.jvmargs=-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
+          printf "kotlin.daemon.jvmargs=-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
+
       - name: Run routing tests
         working-directory: android
         run: ./gradlew :OsmAnd-java:test --tests "net.osmand.router.*"
