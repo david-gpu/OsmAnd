@@ -47,6 +47,9 @@ jobs:
         repository: osmandapp/OsmAnd-misc
         path: OsmAnd-misc
 
+    - name: Link build scripts for legacy core
+      run: ln -s OsmAnd-build build
+
     - name: set up JDK
       uses: actions/setup-java@v6
       with:
