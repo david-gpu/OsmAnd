@@ -146,6 +146,11 @@ class RoutePlannerFrontEnd {
 
 	fun isHHRoutingConfigured(): Boolean = this.hhRoutingConfig != null
 
+	private fun isJunctionConflictCostEnabled(ctx: RoutingContext): Boolean {
+		val router = ctx.getRouter()
+		return router is GeneralRouter && router.getJunctionConflictConfiguration().isEnabled()
+	}
+
 	fun setDefaultHHRoutingConfig() {
 		this.hhRoutingConfig = defaultHHConfig()
 	}
@@ -291,10 +296,13 @@ class RoutePlannerFrontEnd {
 			targets.addAll(intermediates!!)
 		}
 		targets.add(end)
+		val junctionConflictCostEnabled = isJunctionConflictCostEnabled(ctx)
 		if (needRequestPrivateAccessRouting(ctx, targets)) {
 			progress.requestPrivateAccessRouting = true
 		}
-		if (hhRoutingConfig != null && ctx.calculationMode != RouteCalculationMode.BASE) {
+		if (hhRoutingConfig != null && ctx.calculationMode != RouteCalculationMode.BASE
+			&& !junctionConflictCostEnabled
+		) {
 			// java fills ctx.regionsCoveringStartAndTargets from OsmandRegions here; the request carries it
 			val r = runHHRoute(ctx, start, targets)
 			val hasAnyMissingMaps = progress.hasAnyMissingMaps()

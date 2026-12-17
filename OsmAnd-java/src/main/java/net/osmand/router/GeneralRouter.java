@@ -12,6 +12,7 @@ import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -56,6 +57,9 @@ public class GeneralRouter implements VehicleRouter {
 	public static final String WEIGHT_RATING = "weightrating";
 	public static final String ALLOW_VIA_FERRATA = "allow_via_ferrata";
 	public static final String CHECK_ALLOW_PRIVATE_NEEDED = "check_allow_private_needed";
+	public static final String CONFLICT_LANE_TIME = "conflict_lane_time";
+	public static final String CONFLICT_LANE_CHANGE_TIME = "conflict_lane_change_time";
+	public static final String CONFLICT_EXEMPT_HIGHWAYS = "conflictExemptHighways";
 	private static final double MIN_DISTANCE_SLOPE_ROUND = 10;
 
 	private static boolean USE_CACHE = true;
@@ -94,6 +98,11 @@ public class GeneralRouter implements VehicleRouter {
 	private TLongHashSet impassableRoads;
 	
 	private GeneralRouterProfile profile;
+	public double conflictLaneTime;
+	public double conflictLaneChangeTime;
+	public String conflictExemptHighwaysValue = "";
+	private Set<String> conflictExemptHighways = Collections.emptySet();
+	private ConflictCostConfiguration conflictConfiguration = ConflictCostConfiguration.disabled();
 	
 	Map<RouteRegion, Map<IntHolder, Float>>[] evalCache;
 
@@ -152,6 +161,9 @@ public class GeneralRouter implements VehicleRouter {
 		ruleToValue = parent.ruleToValue;
 		parameters = parent.parameters;
 		profileName = parent.profileName;
+		conflictLaneTime = parseConflictWeight(params.get(CONFLICT_LANE_TIME));
+		conflictLaneChangeTime = parseConflictWeight(params.get(CONFLICT_LANE_CHANGE_TIME));
+		updateConflictConfiguration();
 		
 		objectAttributes = new RouteAttributeContext[RouteDataObjectAttribute.values().length];
 		for (int i = 0; i < objectAttributes.length; i++) {
@@ -287,7 +299,51 @@ public class GeneralRouter implements VehicleRouter {
 			shortWaySlightTurn = parseSilentFloat(v, shortWaySlightTurn);
 		} else if (k.equals("shortWayRoundaboutTurn")) {
 			shortWayRoundaboutTurn = parseSilentFloat(v, shortWayRoundaboutTurn);
+		} else if (k.equals(CONFLICT_EXEMPT_HIGHWAYS)) {
+			conflictExemptHighwaysValue = v == null ? "" : v;
+			conflictExemptHighways = JunctionConflictConfiguration.parseExemptHighways(v);
+			updateConflictConfiguration();
 		}
+	}
+
+	private void updateConflictConfiguration() {
+		conflictConfiguration = new ConflictCostConfiguration(conflictLaneTime, conflictLaneChangeTime,
+				conflictExemptHighways);
+	}
+
+	private static double parseConflictWeight(String value) {
+		if (value == null) {
+			return 0;
+		}
+		try {
+			double parsed = Double.parseDouble(value.trim());
+			if (Double.isNaN(parsed) || Double.isInfinite(parsed) || parsed < 0) {
+				return 0;
+			}
+			return parsed;
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	public JunctionConflictConfiguration getJunctionConflictConfiguration() {
+		return conflictConfiguration;
+	}
+
+	public ConflictCostConfiguration getConflictCostConfiguration() {
+		return conflictConfiguration;
+	}
+
+	public double getConflictLaneTimeSeconds() {
+		return conflictConfiguration.getLaneTimeSeconds();
+	}
+
+	public double getConflictLaneChangeTimeSeconds() {
+		return conflictConfiguration.getLaneChangeTimeSeconds();
+	}
+
+	public Set<String> getConflictExemptHighways() {
+		return conflictConfiguration.getExemptHighways();
 	}
 	
 	public RouteAttributeContext getObjContext(RouteDataObjectAttribute a) {

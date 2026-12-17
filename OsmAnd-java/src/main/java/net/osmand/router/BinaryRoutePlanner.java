@@ -39,6 +39,8 @@ public class BinaryRoutePlanner {
 	public static boolean DEBUG_PRECISE_DIST_MEASUREMENT = false;
 	public static boolean DEBUG_BREAK_EACH_SEGMENT = false;
 
+	private JunctionConflictModel junctionConflictModel;
+
 
 	public static double squareRootDist(int x1, int y1, int x2, int y2) {
 		if (DEBUG_PRECISE_DIST_MEASUREMENT) {
@@ -848,6 +850,19 @@ public class BinaryRoutePlanner {
 		currentSegment.distanceToEnd = distanceToEnd; 
 		
 		final RouteSegment connectedNextSegment = ctx.loadRouteSegment(x, y, ctx.config.memoryLimitation - ctx.memoryOverhead, reverseWaySearch);
+		if (!doNotAddIntersections) {
+			VehicleRouter router = ctx.getRouter();
+			if (router instanceof GeneralRouter
+					&& ((GeneralRouter) router).getJunctionConflictConfiguration().isEnabled()) {
+				JunctionConflictModel conflictModel = getJunctionConflictModel(ctx);
+				JunctionConflictModel.NodeContext nodeContext = conflictModel.buildNodeContext(ctx, currentSegment,
+						connectedNextSegment, x, y, reverseWaySearch);
+				if (nodeContext.isConflictNode()) {
+					return processConflictIntersection(ctx, graphSegments, visitedSegments, currentSegment,
+							connectedNextSegment, reverseWaySearch, conflictModel, nodeContext, x, y);
+				}
+			}
+		}
 		RouteSegment roadIter = connectedNextSegment;
 		boolean directionAllowed = true;
 		boolean singleRoad = true;
@@ -942,8 +957,100 @@ public class BinaryRoutePlanner {
 		return nextCurrentSegment;
 	}
 
+	private JunctionConflictModel getJunctionConflictModel(RoutingContext ctx) {
+		if (junctionConflictModel == null) {
+			VehicleRouter router = ctx.getRouter();
+			if (router instanceof GeneralRouter) {
+				junctionConflictModel = new JunctionConflictModel(
+						((GeneralRouter) router).getJunctionConflictConfiguration());
+			} else {
+				junctionConflictModel = new JunctionConflictModel(JunctionConflictConfiguration.disabled());
+			}
+		}
+		return junctionConflictModel;
+	}
+
+	private boolean isRootSegmentAtNode(RoutingContext ctx, RouteSegment currentSegment,
+			boolean reverseWaySearch, int x, int y) {
+		if (currentSegment.parentRoute != RouteSegment.NULL) {
+			return false;
+		}
+		if (reverseWaySearch) {
+			return ctx.targetX == x && ctx.targetY == y;
+		}
+		return ctx.startX == x && ctx.startY == y;
+	}
+
+	private RouteSegment processConflictIntersection(RoutingContext ctx,
+			PriorityQueue<RouteSegmentCost> graphSegments, TLongObjectMap<RouteSegment> visitedSegments,
+			RouteSegment currentSegment, RouteSegment connectedNextSegment, boolean reverseWaySearch,
+			JunctionConflictModel conflictModel, JunctionConflictModel.NodeContext nodeContext, int x, int y) {
+		boolean rootAtNode = isRootSegmentAtNode(ctx, currentSegment, reverseWaySearch, x, y);
+		Iterator<RouteSegment> nextIterator = null;
+		boolean thereAreRestrictions = proccessRestrictions(ctx, currentSegment, connectedNextSegment, reverseWaySearch);
+		if (thereAreRestrictions) {
+			nextIterator = ctx.segmentsToVisitPrescripted.iterator();
+			if (TRACE_ROUTING) {
+				println("  " + currentSegment.segEnd + ">> There are restrictions ");
+			}
+		}
+		RouteSegment next = connectedNextSegment;
+		boolean hasNext = nextIterator != null ? nextIterator.hasNext() : next != null;
+		while (hasNext) {
+			if (nextIterator != null) {
+				next = nextIterator.next();
+			}
+			processConflictOutgoing(ctx, graphSegments, visitedSegments, currentSegment, next, reverseWaySearch,
+					conflictModel, nodeContext, rootAtNode, true);
+			processConflictOutgoing(ctx, graphSegments, visitedSegments, currentSegment, next, reverseWaySearch,
+					conflictModel, nodeContext, rootAtNode, false);
+			if (nextIterator == null) {
+				next = next.getNext();
+				hasNext = next != null;
+			} else {
+				hasNext = nextIterator.hasNext();
+			}
+		}
+		return null;
+	}
+
+	private void processConflictOutgoing(RoutingContext ctx, PriorityQueue<RouteSegmentCost> graphSegments,
+			TLongObjectMap<RouteSegment> visitedSegments, RouteSegment currentSegment, RouteSegment next,
+			boolean reverseWaySearch, JunctionConflictModel conflictModel,
+			JunctionConflictModel.NodeContext nodeContext, boolean rootAtNode, boolean positiveDirection) {
+		if (next == null) {
+			return;
+		}
+		RouteSegment outgoing = next.initRouteSegment(positiveDirection);
+		if (outgoing == null) {
+			return;
+		}
+		float movementCost = 0;
+		if (!rootAtNode) {
+			RouteSegment incomingForCost;
+			RouteSegment outgoingForCost;
+			if (reverseWaySearch) {
+				incomingForCost = outgoing;
+				outgoingForCost = currentSegment;
+			} else {
+				incomingForCost = currentSegment;
+				outgoingForCost = outgoing;
+			}
+			JunctionConflictModel.MovementCost cost = conflictModel.calculateMovementCost(nodeContext,
+					incomingForCost, outgoingForCost, reverseWaySearch);
+			movementCost = (float) cost.getTotalSeconds();
+		}
+		processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment,
+				outgoing, movementCost);
+	}
+
 	private boolean processOneRoadIntersection(RoutingContext ctx, boolean reverseWaySearch, PriorityQueue<RouteSegmentCost> graphSegments,
 			TLongObjectMap<RouteSegment> visitedSegments, RouteSegment segment, RouteSegment next) {
+		return processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, segment, next, 0);
+	}
+
+	private boolean processOneRoadIntersection(RoutingContext ctx, boolean reverseWaySearch, PriorityQueue<RouteSegmentCost> graphSegments,
+			TLongObjectMap<RouteSegment> visitedSegments, RouteSegment segment, RouteSegment next, float conflictCost) {
 		if (next != null) {
 			if (!checkMovementAllowed(ctx, reverseWaySearch, next)) {
 				return false;
@@ -955,7 +1062,7 @@ public class BinaryRoutePlanner {
 			if (obstaclesTime < 0) {
 				return false;
 			}
-			float distFromStart = obstaclesTime + segment.distanceFromStart;
+			float distFromStart = obstaclesTime + segment.distanceFromStart + conflictCost;
 			if (TEST_SPECIFIC && next.road.getId() >> 6 == TEST_ID) {
 				printRoad(" !? distFromStart=" + distFromStart + " from " + segment.getRoad().getId() +
 						" distToEnd=" + segment.distanceFromStart +

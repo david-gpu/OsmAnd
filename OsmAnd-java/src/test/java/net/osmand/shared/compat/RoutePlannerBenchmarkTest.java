@@ -39,7 +39,7 @@ import java.util.Locale;
  * geometry-based way, by the same three.
  *
  * The maps are real ones and are not in the repository, see the directories below. The C++ column
- * needs the host library built, see {@code core-legacy/binaries/darwin/arm64/Release/libosmand.dylib};
+ * needs the host library built, see {@code OsmAnd-core-legacy/binaries/darwin/arm64/Release/libosmand.dylib};
  * without it the column says so.
  *
  * <b>Disabled on purpose</b>: it takes minutes and prints numbers. To measure, lift the
@@ -57,7 +57,7 @@ public class RoutePlannerBenchmarkTest {
 			"/Users/crimean/tmp/maps",
 			"/Users/crimean/Library/Developer/CoreSimulator/Devices/2B4A49F7-4769-4207-93AD-2DFF3B315735/data/Containers/Data/Application/1D97C071-99BF-41BC-BC02-A1CF7EEF3BCD/Documents/Resources");
 
-	private static final String NATIVE_LIB_DIR = "../../core-legacy/binaries/darwin/arm64/Release";
+	private static final String NATIVE_LIB_DIR = "../../OsmAnd-core-legacy/binaries/darwin/arm64/Release";
 
 	private static final String NOORD_HOLLAND = "Netherlands_noord-holland_europe.obf";
 	private static final String BAVARIA = "Germany_bayern_upper-bavaria_europe.obf";

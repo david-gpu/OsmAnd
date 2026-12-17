@@ -8,7 +8,7 @@ if [[ ! -z "$DEBUG_CPP" ]]; then
 	BUILD_VARIANT=debug
 fi
 SCRIPT_LOC="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-CORE_LOC="$SCRIPT_LOC/../../core-legacy"
+CORE_LOC="$SCRIPT_LOC/../../OsmAnd-core-legacy"
 
 if [[ "$(uname -a)" =~ Linux ]]; then
 	if [[ -z "$OSMAND_BUILD_CPU_CORES_NUM" ]]; then

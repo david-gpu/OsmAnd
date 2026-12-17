@@ -49,7 +49,7 @@ public class RouterUtilTest {
 		if (isAndroidEnvironment()) {
 			return null;
 		}
-		Path path = FileSystems.getDefault().getPath("../../core-legacy/binaries");
+		Path path = FileSystems.getDefault().getPath("../../OsmAnd-core-legacy/binaries");
 		if (Files.exists(path)) {
 			File nativeLibPath = path.normalize().toAbsolutePath().toFile();
 			for (final File f1 : Objects.requireNonNull(nativeLibPath.listFiles())) {

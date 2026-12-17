@@ -244,7 +244,7 @@ public class ColorPalette {
 
 	public static void main(String[] args) throws IOException {
 		ColorPalette pls = ColorPalette
-				.parseColorPalette(new FileReader("../../resources/color-palette/route_speed_default.txt"));
+				.parseColorPalette(new FileReader("../../OsmAnd-resources/color-palette/route_speed_default.txt"));
 		System.out.println(pls.colors);
 		System.out.println(pls.writeColorPalette());
 	}

@@ -16,14 +16,14 @@ jobs:
       - name: Checkout OsmAnd fork
         uses: actions/checkout@v7
         with:
-          path: android
+          path: OsmAnd
 
       - name: Checkout OsmAnd-resources (sibling)
         uses: actions/checkout@v7
         with:
-          repository: osmandapp/OsmAnd-resources
-          path: resources
-          # ref: master   # switch to your fork/commit once you add test maps or test_routing.json cases
+          repository: david-gpu/OsmAnd-resources
+          path: OsmAnd-resources
+          # ref: master   # point to the branch/commit containing routing.xml and test fixtures
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -31,20 +31,20 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
           cache: gradle
-          cache-dependency-path: android/gradle/wrapper/gradle-wrapper.properties
+          cache-dependency-path: OsmAnd/gradle/wrapper/gradle-wrapper.properties
 
       - name: Make gradlew executable
-        working-directory: android
+        working-directory: OsmAnd
         run: chmod +x gradlew
 
       - name: Patch memory requirements
-        working-directory: android
+        working-directory: OsmAnd
         run: |
           printf "\norg.gradle.jvmargs=-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
           printf "kotlin.daemon.jvmargs=-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
 
       - name: Run routing tests
-        working-directory: android
+        working-directory: OsmAnd
         run: ./gradlew :OsmAnd-java:test --tests "net.osmand.router.*"
 
       - name: Upload test reports
@@ -53,6 +53,6 @@ jobs:
         with:
           name: routing-test-reports
           path: |
-            android/OsmAnd-java/build/reports/tests/test
-            android/OsmAnd-java/build/test-results/test
+            OsmAnd/OsmAnd-java/build/reports/tests/test
+            OsmAnd/OsmAnd-java/build/test-results/test
           retention-days: 14

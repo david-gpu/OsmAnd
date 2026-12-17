@@ -15,37 +15,37 @@ jobs:
     - name: checkout OsmAnd
       uses: actions/checkout@v7
       with:
-        path: android
+        path: OsmAnd
     - name: checkout OsmAnd-resources
       uses: actions/checkout@v7
       with:
         repository: osmandapp/OsmAnd-resources
-        path: resources
+        path: OsmAnd-resources
     - name: checkout OsmAnd-core
       uses: actions/checkout@v7
       with:
         repository: osmandapp/OsmAnd-core
-        path: core
+        path: OsmAnd-core
     - name: checkout OsmAnd-core-legacy
       uses: actions/checkout@v7
       with:
         repository: osmandapp/OsmAnd-core-legacy
-        path: core-legacy
+        path: OsmAnd-core-legacy
     - name: checkout OsmAnd-build
       uses: actions/checkout@v7
       with:
         repository: osmandapp/OsmAnd-build
-        path: build
+        path: OsmAnd-build
     - name: checkout OsmAnd-tools
       uses: actions/checkout@v7
       with:
         repository: osmandapp/OsmAnd-tools
-        path: tools
+        path: OsmAnd-tools
     - name: checkout OsmAnd-misc
       uses: actions/checkout@v7
       with:
         repository: osmandapp/OsmAnd-misc
-        path: misc
+        path: OsmAnd-misc
 
     - name: set up JDK
       uses: actions/setup-java@v6
@@ -54,20 +54,20 @@ jobs:
         distribution: 'temurin'
 
     - name: Grant execute permission for gradlew
-      working-directory: ./android
+      working-directory: ./OsmAnd
       run: chmod +x gradlew
     - name: Patch memory requirements
-      working-directory: ./android
+      working-directory: ./OsmAnd
       run: printf "\norg.gradle.jvmargs=-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
     - name: Build with Gradle
-      working-directory: ./android
+      working-directory: ./OsmAnd
       run: ./gradlew assembleNightlyFreeLegacyFatDebug
     - name: Rename APK
-      working-directory: ./android
+      working-directory: ./OsmAnd
       run: mv OsmAnd/build/outputs/apk/nightlyFreeLegacyFat/debug/OsmAnd-nightlyFree-legacy-fat-debug.apk OsmAnd/build/outputs/apk/nightlyFreeLegacyFat/debug/OsmAnd-nightlyFree-legacy-fat-debug-$(git log -n 1 --format='%h').apk
     - name: Archive APK
       uses: actions/upload-artifact@v7
       with:
         name: debug-apk
-        path: android/OsmAnd/build/outputs/apk/*/*/*.apk
+        path: OsmAnd/OsmAnd/build/outputs/apk/*/*/*.apk
         retention-days: 7

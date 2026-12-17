@@ -12,32 +12,32 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.register('collectRoutingResources', Sync) {
-	from "../../resources/routing"
+	from "../../OsmAnd-resources/routing"
 	into "src/main/resources/net/osmand/router"
 	include "*.xml"
 }
 
 tasks.register('collectAbbrResources', Sync) {
-	from "../../resources/abbr"
+	from "../../OsmAnd-resources/abbr"
 	into "src/main/resources/net/osmand/search/rules"
 	include "rules*.xml"
 }
 
 tasks.register('collectMiscResources', Copy) {
 	into "src/main/resources/net/osmand/osm"
-	from("../../resources/obf_creation") {
+	from("../../OsmAnd-resources/obf_creation") {
 		include "rendering_types.xml"
 	}
-	from("../../resources/poi") {
+	from("../../OsmAnd-resources/poi") {
 		include "poi_types.xml"
 	}
-	from("../../resources/poi") {
+	from("../../OsmAnd-resources/poi") {
 		include "activities.json"
 	}
 }
 
 tasks.register('collectRenderingStylesResources', Sync) {
-	from "../../resources/rendering_styles"
+	from "../../OsmAnd-resources/rendering_styles"
 	into "src/main/resources/net/osmand/render"
 	include "*.xml"
 }
@@ -57,7 +57,7 @@ tasks.register('collectTestPhrasesResources', Copy) {
 }
 
 tasks.register('collectTestSearchResources', Sync) {
-	from "../../resources/test-resources/search"
+	from "../../OsmAnd-resources/test-resources/search"
 	into "src/test/resources/search"
 	include "*"
 }
@@ -65,19 +65,19 @@ tasks.register('collectTestSearchResources', Sync) {
 tasks.register('collectTestResources', Copy) {
 	dependsOn collectTestSearchResources
 	into "src/test/resources/"
-	from("../../resources/test-resources") {
+	from("../../OsmAnd-resources/test-resources") {
 		include "*"
 		include "/routing/*"
 		include "/turn_lanes/*"
 		include "/approximation/*"
 	}
-	from("../../resources/poi") {
+	from("../../OsmAnd-resources/poi") {
 		include "poi_types.xml"
 	}
 }
 
 tasks.register('collectAbbrTestResources', Copy) {
-	from("../../resources/test-resources/abbr") {
+	from("../../OsmAnd-resources/test-resources/abbr") {
 		include "rules*.xml"
 	}
 	into "src/test/resources/net/osmand/search/rules"

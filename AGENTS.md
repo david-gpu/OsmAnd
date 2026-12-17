@@ -87,7 +87,7 @@ Use Gradle to build the project.
 - Run tests: `./gradlew :OsmAnd:connectedDebugAndroidTest`
 
 ### External Resources
-Many resources (icons, fonts, voice files) are not in the main `res` folder but are collected from `../../resources` during the build process via the `collectExternalResources` task.
+Many resources (icons, fonts, voice files) are not in the main `res` folder but are collected from `../../OsmAnd-resources` during the build process via the `collectExternalResources` task.
 
 ## 7. Coding Standards & Best Practices
 - **UI Design:** For new Material 3 UI, follow `OsmAnd/ui-guidelines/README.md`, then Google Material 3 and Android development guidelines.

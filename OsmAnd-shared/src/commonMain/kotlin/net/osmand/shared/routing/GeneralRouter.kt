@@ -47,6 +47,10 @@ class GeneralRouter : VehicleRouter {
 	private var allowPrivate: Boolean = false
 	private var filename: String? = null
 	private var profileName: String = ""
+	private var conflictLaneTime = 0.0
+	private var conflictLaneChangeTime = 0.0
+	private var conflictExemptHighways: Set<String> = emptySet()
+	private var conflictConfiguration: ConflictCostConfiguration = ConflictCostConfiguration.disabled()
 
 	private val regionConvert: MutableMap<RouteRegion, MutableMap<Int, Int>> = LinkedHashMap()
 
@@ -136,6 +140,9 @@ class GeneralRouter : VehicleRouter {
 		ruleToValue = parent.ruleToValue
 		parameters = parent.parameters
 		profileName = parent.profileName
+		conflictLaneTime = parseConflictWeight(params[CONFLICT_LANE_TIME])
+		conflictLaneChangeTime = parseConflictWeight(params[CONFLICT_LANE_CHANGE_TIME])
+		updateConflictConfiguration()
 
 		objectAttributes = Array(RouteDataObjectAttribute.entries.size) { i ->
 			RouteAttributeContext(parent.objectAttributes[i], params)
@@ -245,8 +252,33 @@ class GeneralRouter : VehicleRouter {
 			shortWaySlightTurn = parseSilentFloat(v, shortWaySlightTurn)
 		} else if (k == "shortWayRoundaboutTurn") {
 			shortWayRoundaboutTurn = parseSilentFloat(v, shortWayRoundaboutTurn)
+		} else if (k == CONFLICT_EXEMPT_HIGHWAYS) {
+			conflictExemptHighways = JunctionConflictConfiguration.parseExemptHighways(v)
+			updateConflictConfiguration()
 		}
 	}
+
+	private fun updateConflictConfiguration() {
+		conflictConfiguration = ConflictCostConfiguration(conflictLaneTime, conflictLaneChangeTime, conflictExemptHighways)
+	}
+
+	private fun parseConflictWeight(value: String?): Double {
+		if (value == null) {
+			return 0.0
+		}
+		val parsed = value.trim().toDoubleOrNull() ?: return 0.0
+		return if (parsed.isNaN() || parsed.isInfinite() || parsed < 0) 0.0 else parsed
+	}
+
+	fun getJunctionConflictConfiguration(): JunctionConflictConfiguration = conflictConfiguration
+
+	fun getConflictCostConfiguration(): ConflictCostConfiguration = conflictConfiguration
+
+	fun getConflictLaneTimeSeconds(): Double = conflictConfiguration.getLaneTimeSeconds()
+
+	fun getConflictLaneChangeTimeSeconds(): Double = conflictConfiguration.getLaneChangeTimeSeconds()
+
+	fun getConflictExemptHighways(): Set<String> = conflictConfiguration.getExemptHighways()
 
 	fun getObjContext(a: RouteDataObjectAttribute): RouteAttributeContext = objectAttributes[a.ordinal]
 
@@ -1244,6 +1276,9 @@ class GeneralRouter : VehicleRouter {
 		const val WEIGHT_RATING = "weightrating"
 		const val ALLOW_VIA_FERRATA = "allow_via_ferrata"
 		const val CHECK_ALLOW_PRIVATE_NEEDED = "check_allow_private_needed"
+		const val CONFLICT_LANE_TIME = "conflict_lane_time"
+		const val CONFLICT_LANE_CHANGE_TIME = "conflict_lane_change_time"
+		const val CONFLICT_EXEMPT_HIGHWAYS = "conflictExemptHighways"
 
 		private const val MIN_DISTANCE_SLOPE_ROUND = 10.0
 
