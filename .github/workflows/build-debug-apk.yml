@@ -19,7 +19,7 @@ jobs:
     - name: checkout OsmAnd-resources
       uses: actions/checkout@v7
       with:
-        repository: osmandapp/OsmAnd-resources
+        repository: david-gpu/OsmAnd-resources
         path: OsmAnd-resources
     - name: checkout OsmAnd-core
       uses: actions/checkout@v7
@@ -29,7 +29,7 @@ jobs:
     - name: checkout OsmAnd-core-legacy
       uses: actions/checkout@v7
       with:
-        repository: osmandapp/OsmAnd-core-legacy
+        repository: david-gpu/OsmAnd-core-legacy
         path: OsmAnd-core-legacy
     - name: checkout OsmAnd-build
       uses: actions/checkout@v7
