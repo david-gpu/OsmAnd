@@ -36,6 +36,11 @@ public class JunctionConflictModelTest {
 		return new Leg(bearing, incomingLanes, outgoingLanes, true, turnLanes, protectedApproach);
 	}
 
+	private static Leg nonMotorLeg(double bearing, int incomingLanes, int outgoingLanes,
+			boolean protectedApproach) {
+		return new Leg(bearing, incomingLanes, outgoingLanes, false, null, protectedApproach);
+	}
+
 	private static NodeContext node(boolean leftSide, Leg... legs) {
 		return new NodeContext(Arrays.asList(legs), leftSide);
 	}
@@ -208,6 +213,73 @@ public class JunctionConflictModelTest {
 		NodeContext tJunctionUnprotected = node(false, east, unprotectedSouth, west);
 		MovementCost unprotectedInner = model.calculateMovementCost(tJunctionUnprotected, unprotectedSouth, west);
 		assertEquals(1, unprotectedInner.getConflictLanes());
+	}
+
+	@Test
+	public void testProtectedStraightNonMotorMovementChargesAllIncomingMotorLanes() {
+		Leg north = leg(NORTH, 2, 2);
+		Leg east = nonMotorLeg(EAST, 1, 1, false);
+		Leg south = leg(SOUTH, 3, 3);
+		Leg west = nonMotorLeg(WEST, 1, 1, true);
+		NodeContext node = node(false, north, east, south, west);
+		JunctionConflictModel model = model(30, 20, Collections.emptySet());
+
+		MovementCost straight = model.calculateMovementCost(node, west, east);
+		assertEquals(MovementType.STRAIGHT, straight.getMovementType());
+		assertEquals(5, straight.getConflictLanes());
+		assertEquals(150, straight.getTotalSeconds(), DELTA);
+	}
+
+	@Test
+	public void testProtectedInnerTurnFromNonMotorLegChargesAllIncomingMotorLanes() {
+		Leg north = leg(NORTH, 1, 1);
+		Leg east = nonMotorLeg(EAST, 1, 1, false);
+		Leg south = leg(SOUTH, 2, 2);
+		Leg west = nonMotorLeg(WEST, 1, 1, true);
+		NodeContext node = node(false, north, east, south, west);
+		JunctionConflictModel model = model(30, 20, Collections.emptySet());
+
+		MovementCost inner = model.calculateMovementCost(node, west, north);
+		assertEquals(MovementType.INNER_TURN, inner.getMovementType());
+		assertEquals(3, inner.getConflictLanes());
+		assertEquals(90, inner.getTotalSeconds(), DELTA);
+	}
+
+	@Test
+	public void testProtectedInnerTurnFromMotorLegOntoNonMotorLegChargesAllIncomingMotorLanes() {
+		Leg north = nonMotorLeg(NORTH, 1, 1, false);
+		Leg east = leg(EAST, 2, 2);
+		Leg south = nonMotorLeg(SOUTH, 1, 1, false);
+		Leg west = leg(WEST, 1, 1, null, true);
+		NodeContext node = node(false, north, east, south, west);
+		JunctionConflictModel model = model(30, 20, Collections.emptySet());
+
+		MovementCost inner = model.calculateMovementCost(node, west, north);
+		assertEquals(MovementType.INNER_TURN, inner.getMovementType());
+		assertEquals(3, inner.getConflictLanes());
+		assertEquals(90, inner.getTotalSeconds(), DELTA);
+	}
+
+	@Test
+	public void testMotorToNonMotorOuterTurnHasNoConflictLanes() {
+		Leg north = nonMotorLeg(NORTH, 1, 1, false);
+		Leg east = leg(EAST, 2, 2);
+		Leg south = nonMotorLeg(SOUTH, 1, 1, false);
+		Leg westProtected = leg(WEST, 1, 1, null, true);
+		NodeContext protectedNode = node(false, north, east, south, westProtected);
+		JunctionConflictModel model = model(30, 20, Collections.emptySet());
+
+		MovementCost outer = model.calculateMovementCost(protectedNode, westProtected, south);
+		assertEquals(MovementType.OUTER_TURN, outer.getMovementType());
+		assertEquals(0, outer.getConflictLanes());
+		assertEquals(0, outer.getTotalSeconds(), DELTA);
+
+		Leg westUnprotected = leg(WEST, 1, 1);
+		NodeContext unprotectedNode = node(false, north, east, south, westUnprotected);
+		MovementCost unprotectedOuter = model.calculateMovementCost(unprotectedNode, westUnprotected, south);
+		assertEquals(MovementType.OUTER_TURN, unprotectedOuter.getMovementType());
+		assertEquals(0, unprotectedOuter.getConflictLanes());
+		assertEquals(0, unprotectedOuter.getTotalSeconds(), DELTA);
 	}
 
 	@Test

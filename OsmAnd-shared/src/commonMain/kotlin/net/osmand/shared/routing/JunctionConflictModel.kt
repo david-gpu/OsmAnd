@@ -317,6 +317,12 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 				approachChanges = calculateApproachLaneChanges(incoming, movementType, node.leftSideNavigation)
 			}
 		}
+		val onlyMotorLegs = incoming.motor && outgoing.motor
+		if (!onlyMotorLegs) {
+			val motorToNonMotorOuterTurn = incoming.motor && !outgoing.motor &&
+				movementType == MovementType.OUTER_TURN
+			conflictLanes = if (motorToNonMotorOuterTurn) 0 else getTotalIncomingMotorLanes(node)
+		}
 		val laneChanges = approachChanges + outgoingChanges
 		val conflictSeconds = conflictLanes * configuration.getLaneTimeSeconds()
 		val laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds()
@@ -324,6 +330,14 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 			movementType, conflictLanes, approachChanges, outgoingChanges,
 			conflictSeconds, laneChangeSeconds, conflictSeconds + laneChangeSeconds
 		)
+	}
+
+	private fun getTotalIncomingMotorLanes(node: NodeContext): Int {
+		var total = 0
+		for (leg in node.legs) {
+			total += leg.conflictIncomingLanes
+		}
+		return total
 	}
 
 	private fun classifyMovement(deflection: Double, leftSideNavigation: Boolean): MovementType {

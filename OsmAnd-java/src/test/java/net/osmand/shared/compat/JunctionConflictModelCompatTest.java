@@ -1,0 +1,99 @@
+package net.osmand.shared.compat;
+
+import static org.junit.Assert.assertEquals;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import org.junit.Test;
+
+import net.osmand.router.JunctionConflictModel.MovementCost;
+import net.osmand.router.JunctionConflictModel.NodeContext;
+
+public class JunctionConflictModelCompatTest {
+
+	private static final double NORTH = 0;
+	private static final double EAST = Math.PI / 2;
+	private static final double SOUTH = Math.PI;
+	private static final double WEST = -Math.PI / 2;
+	private static final double DELTA = 1e-6;
+
+	private static net.osmand.router.JunctionConflictModel javaModel() {
+		return new net.osmand.router.JunctionConflictModel(
+				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet()));
+	}
+
+	private static net.osmand.shared.routing.JunctionConflictModel sharedModel() {
+		return new net.osmand.shared.routing.JunctionConflictModel(
+				new net.osmand.shared.routing.JunctionConflictConfiguration(30.0, 20.0, Collections.emptySet()));
+	}
+
+	private static net.osmand.router.JunctionConflictModel.Leg javaLeg(double bearing, int incoming, int outgoing,
+			boolean motor, boolean protectedApproach) {
+		return new net.osmand.router.JunctionConflictModel.Leg(bearing, incoming, outgoing, motor, null,
+				protectedApproach);
+	}
+
+	private static net.osmand.shared.routing.JunctionConflictModel.Leg sharedLeg(double bearing, int incoming,
+			int outgoing, boolean motor, boolean protectedApproach) {
+		return new net.osmand.shared.routing.JunctionConflictModel.Leg(bearing, incoming, outgoing, motor, null,
+				protectedApproach);
+	}
+
+	private void assertSameCost(String label, List<double[]> legSpecs, int incomingIndex, int outgoingIndex) {
+		net.osmand.router.JunctionConflictModel.Leg[] javaLegs = new net.osmand.router.JunctionConflictModel.Leg[legSpecs
+				.size()];
+		net.osmand.shared.routing.JunctionConflictModel.Leg[] sharedLegs = new net.osmand.shared.routing.JunctionConflictModel.Leg[legSpecs
+				.size()];
+		for (int i = 0; i < legSpecs.size(); i++) {
+			double[] spec = legSpecs.get(i);
+			boolean motor = spec[3] != 0;
+			boolean protectedApproach = spec[4] != 0;
+			javaLegs[i] = javaLeg(spec[0], (int) spec[1], (int) spec[2], motor, protectedApproach);
+			sharedLegs[i] = sharedLeg(spec[0], (int) spec[1], (int) spec[2], motor, protectedApproach);
+		}
+		NodeContext javaNode = new NodeContext(Arrays.asList(javaLegs), false);
+		MovementCost javaCost = javaModel().calculateMovementCost(javaNode, javaLegs[incomingIndex],
+				javaLegs[outgoingIndex]);
+		net.osmand.shared.routing.JunctionConflictModel.NodeContext sharedNode =
+				new net.osmand.shared.routing.JunctionConflictModel.NodeContext(Arrays.asList(sharedLegs), false);
+		net.osmand.shared.routing.JunctionConflictModel.MovementCost sharedCost = sharedModel()
+				.calculateMovementCost(sharedNode, sharedLegs[incomingIndex], sharedLegs[outgoingIndex]);
+
+		assertEquals(label + " conflictLanes", javaCost.getConflictLanes(), sharedCost.getConflictLanes());
+		assertEquals(label + " laneChanges", javaCost.getLaneChanges(), sharedCost.getLaneChanges());
+		assertEquals(label + " totalSeconds", javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
+	}
+
+	private static double[] spec(double bearing, int incoming, int outgoing, boolean motor, boolean protectedApproach) {
+		return new double[] { bearing, incoming, outgoing, motor ? 1 : 0, protectedApproach ? 1 : 0 };
+	}
+
+	@Test
+	public void testCrossingMovementCostsMatchBetweenJavaAndShared() {
+		assertSameCost("straight non-motor", Arrays.asList(
+				spec(NORTH, 2, 2, true, false),
+				spec(EAST, 1, 1, false, false),
+				spec(SOUTH, 3, 3, true, false),
+				spec(WEST, 1, 1, false, true)), 3, 1);
+
+		assertSameCost("inner from non-motor", Arrays.asList(
+				spec(NORTH, 1, 1, true, false),
+				spec(EAST, 1, 1, false, false),
+				spec(SOUTH, 2, 2, true, false),
+				spec(WEST, 1, 1, false, true)), 3, 0);
+
+		assertSameCost("inner motor to non-motor", Arrays.asList(
+				spec(NORTH, 1, 1, false, false),
+				spec(EAST, 2, 2, true, false),
+				spec(SOUTH, 1, 1, false, false),
+				spec(WEST, 1, 1, true, true)), 3, 0);
+
+		assertSameCost("outer motor to non-motor", Arrays.asList(
+				spec(NORTH, 1, 1, false, false),
+				spec(EAST, 2, 2, true, false),
+				spec(SOUTH, 1, 1, false, false),
+				spec(WEST, 1, 1, true, true)), 3, 2);
+	}
+}

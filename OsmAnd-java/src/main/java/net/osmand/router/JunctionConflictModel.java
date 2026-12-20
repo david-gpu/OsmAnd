@@ -362,12 +362,30 @@ public class JunctionConflictModel {
 			default:
 				break;
 		}
+		boolean onlyMotorLegs = incoming.isMotor() && outgoing.isMotor();
+		if (!onlyMotorLegs) {
+			boolean motorToNonMotorOuterTurn = incoming.isMotor() && !outgoing.isMotor()
+					&& movementType == MovementType.OUTER_TURN;
+			if (motorToNonMotorOuterTurn) {
+				conflictLanes = 0;
+			} else {
+				conflictLanes = getTotalIncomingMotorLanes(node);
+			}
+		}
 		int laneChanges = approachChanges + outgoingChanges;
 		double conflictSeconds = conflictLanes * configuration.getLaneTimeSeconds();
 		double laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds();
 		double totalSeconds = conflictSeconds + laneChangeSeconds;
 		return new MovementCost(movementType, conflictLanes, approachChanges, outgoingChanges,
 				conflictSeconds, laneChangeSeconds, totalSeconds);
+	}
+
+	private static int getTotalIncomingMotorLanes(NodeContext node) {
+		int total = 0;
+		for (Leg leg : node.getLegs()) {
+			total += leg.getConflictIncomingLanes();
+		}
+		return total;
 	}
 
 	private static MovementType classifyMovement(double deflection, boolean leftSideNavigation) {
