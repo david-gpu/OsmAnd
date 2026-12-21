@@ -35,10 +35,19 @@ public class JunctionConflictModel {
 		private final boolean motor;
 		private final String incomingTurnLanes;
 		private final boolean protectedApproach;
+		private final boolean vehicleSignal;
+		private final boolean crossingSignal;
 
 		public Leg(long roadId, int nodePointIndex, int otherPointIndex, double bearing,
 				int incomingLanes, int outgoingLanes, boolean motor,
 				String incomingTurnLanes, boolean protectedApproach) {
+			this(roadId, nodePointIndex, otherPointIndex, bearing, incomingLanes, outgoingLanes, motor,
+					incomingTurnLanes, protectedApproach, protectedApproach);
+		}
+
+		public Leg(long roadId, int nodePointIndex, int otherPointIndex, double bearing,
+				int incomingLanes, int outgoingLanes, boolean motor,
+				String incomingTurnLanes, boolean vehicleSignal, boolean crossingSignal) {
 			this.roadId = roadId;
 			this.nodePointIndex = nodePointIndex;
 			this.otherPointIndex = otherPointIndex;
@@ -47,12 +56,20 @@ public class JunctionConflictModel {
 			this.outgoingLanes = Math.max(0, outgoingLanes);
 			this.motor = motor;
 			this.incomingTurnLanes = incomingTurnLanes;
-			this.protectedApproach = protectedApproach;
+			this.vehicleSignal = vehicleSignal;
+			this.crossingSignal = crossingSignal;
+			this.protectedApproach = vehicleSignal || crossingSignal;
 		}
 
 		public Leg(double bearing, int incomingLanes, int outgoingLanes, boolean motor,
 				String incomingTurnLanes, boolean protectedApproach) {
 			this(0L, 0, 0, bearing, incomingLanes, outgoingLanes, motor, incomingTurnLanes, protectedApproach);
+		}
+
+		public Leg(double bearing, int incomingLanes, int outgoingLanes, boolean motor,
+				String incomingTurnLanes, boolean vehicleSignal, boolean crossingSignal) {
+			this(0L, 0, 0, bearing, incomingLanes, outgoingLanes, motor, incomingTurnLanes, vehicleSignal,
+					crossingSignal);
 		}
 
 		public long getRoadId() {
@@ -89,6 +106,14 @@ public class JunctionConflictModel {
 
 		public boolean isProtectedApproach() {
 			return protectedApproach;
+		}
+
+		public boolean isVehicleSignal() {
+			return vehicleSignal;
+		}
+
+		public boolean isCrossingSignal() {
+			return crossingSignal;
 		}
 
 		public int getConflictIncomingLanes() {
@@ -139,16 +164,25 @@ public class JunctionConflictModel {
 		private final int conflictLanes;
 		private final int approachLaneChanges;
 		private final int outgoingLaneChanges;
+		private final double effectiveConflictLanes;
 		private final double conflictSeconds;
 		private final double laneChangeSeconds;
 		private final double totalSeconds;
 
 		public MovementCost(MovementType movementType, int conflictLanes, int approachLaneChanges,
 				int outgoingLaneChanges, double conflictSeconds, double laneChangeSeconds, double totalSeconds) {
+			this(movementType, conflictLanes, approachLaneChanges, outgoingLaneChanges, conflictLanes,
+					conflictSeconds, laneChangeSeconds, totalSeconds);
+		}
+
+		public MovementCost(MovementType movementType, int conflictLanes, int approachLaneChanges,
+				int outgoingLaneChanges, double effectiveConflictLanes, double conflictSeconds,
+				double laneChangeSeconds, double totalSeconds) {
 			this.movementType = movementType;
 			this.conflictLanes = conflictLanes;
 			this.approachLaneChanges = approachLaneChanges;
 			this.outgoingLaneChanges = outgoingLaneChanges;
+			this.effectiveConflictLanes = effectiveConflictLanes;
 			this.conflictSeconds = conflictSeconds;
 			this.laneChangeSeconds = laneChangeSeconds;
 			this.totalSeconds = totalSeconds;
@@ -164,6 +198,10 @@ public class JunctionConflictModel {
 
 		public int getConflictLanes() {
 			return conflictLanes;
+		}
+
+		public double getEffectiveConflictLanes() {
+			return effectiveConflictLanes;
 		}
 
 		public int getApproachLaneChanges() {
@@ -211,6 +249,11 @@ public class JunctionConflictModel {
 			this.forward = forward;
 			this.backward = backward;
 		}
+	}
+
+	private static class SignalInfo {
+		private boolean vehicleSignal;
+		private boolean crossingSignal;
 	}
 
 	private final JunctionConflictConfiguration configuration;
@@ -262,9 +305,9 @@ public class JunctionConflictModel {
 		boolean motor = isMotorLeg(road);
 		boolean incomingPositive = !rayPositive;
 		String turnLanes = getTurnLanes(road, oneway, incomingPositive);
-		boolean protectedApproach = hasApplicableTrafficSignal(road, nodePoint, incomingPositive);
+		SignalInfo signal = getApplicableTrafficSignal(road, nodePoint, incomingPositive);
 		legs.add(new Leg(road.getId(), nodePoint, otherPoint, bearing, incomingLanes, outgoingLanes,
-				motor, turnLanes, protectedApproach));
+				motor, turnLanes, signal.vehicleSignal, signal.crossingSignal));
 	}
 
 	public MovementCost calculateMovementCost(NodeContext node, RouteSegment incomingSegment,
@@ -302,10 +345,98 @@ public class JunctionConflictModel {
 		MovementType movementType = classifyMovement(deflection, node.isLeftSideNavigation());
 		Leg aheadLeg = findAheadLeg(node, aheadDirection);
 		Leg mergeLeg = findMergeLeg(node, outgoingDirection, outgoing);
+		if (configuration.isVulnerableUser()) {
+			return calculateVulnerableMovementCost(node, incoming, outgoing, movementType, aheadDirection,
+					deflection, aheadLeg, mergeLeg);
+		}
+		return calculateLegacyMovementCost(node, incoming, outgoing, movementType, aheadDirection, deflection,
+				aheadLeg, mergeLeg);
+	}
+
+	private MovementCost calculateLegacyMovementCost(NodeContext node, Leg incoming, Leg outgoing,
+			MovementType movementType, double aheadDirection, double deflection, Leg aheadLeg, Leg mergeLeg) {
 		boolean protectedApproach = incoming.isProtectedApproach();
+		int conflictLanes = calculateBaseMotorConflictLanes(node, incoming, outgoing, movementType,
+				aheadDirection, deflection, aheadLeg, mergeLeg, protectedApproach);
+		int approachChanges = calculateApproachLaneChanges(incoming, movementType, node.isLeftSideNavigation());
+		int outgoingChanges = calculateLegacyOutgoingLaneChanges(outgoing, movementType);
+		boolean onlyMotorLegs = incoming.isMotor() && outgoing.isMotor();
+		if (!onlyMotorLegs) {
+			boolean motorToNonMotorOuterTurn = incoming.isMotor() && !outgoing.isMotor()
+					&& movementType == MovementType.OUTER_TURN;
+			if (motorToNonMotorOuterTurn) {
+				conflictLanes = 0;
+			} else {
+				conflictLanes = getTotalIncomingMotorLanes(node);
+			}
+		}
+		int laneChanges = approachChanges + outgoingChanges;
+		double conflictSeconds = conflictLanes * configuration.getLaneTimeSeconds();
+		double laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds();
+		double totalSeconds = conflictSeconds + laneChangeSeconds;
+		return new MovementCost(movementType, conflictLanes, approachChanges, outgoingChanges,
+				conflictSeconds, laneChangeSeconds, totalSeconds);
+	}
+
+	private MovementCost calculateVulnerableMovementCost(NodeContext node, Leg incoming, Leg outgoing,
+			MovementType movementType, double aheadDirection, double deflection, Leg aheadLeg, Leg mergeLeg) {
+		boolean leftSide = node.isLeftSideNavigation();
+		boolean motorIncoming = incoming.isMotor();
+		boolean motorOutgoing = outgoing.isMotor();
+		boolean nodeSignalized = hasAnySignal(node);
+		boolean nodeVehicleSignal = hasVehicleSignal(node);
+		boolean nodeCrossingSignal = hasCrossingSignal(node);
+		boolean crossingProtected = incoming.isCrossingSignal() || nodeCrossingSignal;
+		double permissiveFactor = configuration.getPermissiveTurnFactor();
+		double effectiveConflictLanes;
+		int rawConflictLanes;
+		int approachChanges = calculateApproachLaneChanges(incoming, movementType, leftSide);
+		int outgoingChanges = calculateOutgoingLaneChanges(outgoing, movementType);
+
+		if (!motorIncoming && !motorOutgoing) {
+			int crossedLanes = calculateNonMotorCrossedLanes(node, incoming, outgoing, movementType,
+					aheadDirection, deflection, aheadLeg, mergeLeg);
+			double crossingFactor = crossingProtected ? configuration.getSignalizedCrossingFactor() : 1.0;
+			double permissiveLanes = nodeSignalized && crossedLanes > 0 ? 1.0 : 0.0;
+			effectiveConflictLanes = crossedLanes * crossingFactor + permissiveLanes * permissiveFactor;
+			rawConflictLanes = crossedLanes + (permissiveLanes > 0 ? 1 : 0);
+		} else if (!motorIncoming) {
+			int mergeLanes = getTargetDirectionalLanes(outgoing);
+			double mergeFactor = nodeSignalized ? configuration.getMergeLaneFactor() : 1.0;
+			double permissiveLanes = nodeSignalized ? 1.0 : 0.0;
+			effectiveConflictLanes = mergeLanes * mergeFactor + permissiveLanes * permissiveFactor;
+			rawConflictLanes = mergeLanes + (permissiveLanes > 0 ? 1 : 0);
+		} else {
+			int baseConflictLanes = calculateBaseMotorConflictLanes(node, incoming, outgoing, movementType,
+					aheadDirection, deflection, aheadLeg, mergeLeg, incoming.isVehicleSignal());
+			double permissiveLanes = 0.0;
+			if (nodeSignalized) {
+				if (motorOutgoing) {
+					if (nodeVehicleSignal || incoming.isVehicleSignal()) {
+						permissiveLanes = 1.0;
+					}
+				} else if (nodeVehicleSignal || incoming.isVehicleSignal() || nodeCrossingSignal) {
+					permissiveLanes = 1.0;
+				}
+			}
+			effectiveConflictLanes = baseConflictLanes * configuration.getOncomingFactor()
+					+ permissiveLanes * permissiveFactor;
+			rawConflictLanes = baseConflictLanes + (permissiveLanes > 0 ? 1 : 0);
+		}
+
+		int laneChanges = approachChanges + outgoingChanges;
+		double multiplier = configuration.getVulnerableDangerMultiplier();
+		double conflictSeconds = effectiveConflictLanes * configuration.getLaneTimeSeconds() * multiplier;
+		double laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds() * multiplier;
+		double totalSeconds = conflictSeconds + laneChangeSeconds;
+		return new MovementCost(movementType, rawConflictLanes, approachChanges, outgoingChanges,
+				effectiveConflictLanes, conflictSeconds, laneChangeSeconds, totalSeconds);
+	}
+
+	private static int calculateBaseMotorConflictLanes(NodeContext node, Leg incoming, Leg outgoing,
+			MovementType movementType, double aheadDirection, double deflection, Leg aheadLeg, Leg mergeLeg,
+			boolean protectedApproach) {
 		int conflictLanes = 0;
-		int approachChanges = 0;
-		int outgoingChanges = 0;
 		switch (movementType) {
 			case INNER_TURN:
 				if (protectedApproach) {
@@ -323,8 +454,6 @@ public class JunctionConflictModel {
 						conflictLanes += 1;
 					}
 				}
-				approachChanges = calculateApproachLaneChanges(incoming, movementType, node.isLeftSideNavigation());
-				outgoingChanges = Math.max(0, outgoing.getOutgoingLanes() - 1);
 				break;
 			case STRAIGHT:
 				if (!protectedApproach) {
@@ -335,14 +464,12 @@ public class JunctionConflictModel {
 						conflictLanes += leg.getConflictIncomingLanes();
 					}
 				}
-				approachChanges = calculateApproachLaneChanges(incoming, movementType, node.isLeftSideNavigation());
 				break;
 			case OUTER_TURN:
 				if (!protectedApproach && mergeLeg != null && mergeLeg != incoming && mergeLeg != outgoing
 						&& mergeLeg.getConflictIncomingLanes() > 0) {
 					conflictLanes += 1;
 				}
-				approachChanges = calculateApproachLaneChanges(incoming, movementType, node.isLeftSideNavigation());
 				break;
 			case UTURN:
 				int oncomingIncomingRoad = incoming.isMotor() ? incoming.getOutgoingLanes() : 0;
@@ -357,27 +484,92 @@ public class JunctionConflictModel {
 					}
 					conflictLanes += oncomingIncomingRoad;
 				}
-				approachChanges = calculateApproachLaneChanges(incoming, movementType, node.isLeftSideNavigation());
 				break;
 			default:
 				break;
 		}
-		boolean onlyMotorLegs = incoming.isMotor() && outgoing.isMotor();
-		if (!onlyMotorLegs) {
-			boolean motorToNonMotorOuterTurn = incoming.isMotor() && !outgoing.isMotor()
-					&& movementType == MovementType.OUTER_TURN;
-			if (motorToNonMotorOuterTurn) {
-				conflictLanes = 0;
-			} else {
-				conflictLanes = getTotalIncomingMotorLanes(node);
+		return conflictLanes;
+	}
+
+	private static int calculateNonMotorCrossedLanes(NodeContext node, Leg incoming, Leg outgoing,
+			MovementType movementType, double aheadDirection, double deflection, Leg aheadLeg, Leg mergeLeg) {
+		int crossed = 0;
+		switch (movementType) {
+			case STRAIGHT:
+				for (Leg leg : node.getLegs()) {
+					if (!leg.isMotor() || leg == incoming || leg == outgoing) {
+						continue;
+					}
+					double delta = Math.abs(MapUtils.alignAngleDifference(leg.getBearing() - aheadDirection));
+					if (delta >= STRAIGHT_ANGLE - ANGLE_EPS && delta <= UTURN_ANGLE + ANGLE_EPS) {
+						crossed += leg.getConflictIncomingLanes();
+					}
+				}
+				break;
+			case INNER_TURN:
+				List<Leg> sector = getInnerSectorLegs(node, aheadDirection, deflection, aheadLeg, incoming,
+						outgoing);
+				for (Leg leg : sector) {
+					if (leg.isMotor()) {
+						crossed += leg.getConflictIncomingLanes();
+					}
+				}
+				if (mergeLeg != null && !containsLeg(sector, mergeLeg) && mergeLeg != incoming
+						&& mergeLeg != outgoing && mergeLeg.isMotor()) {
+					crossed += mergeLeg.getConflictIncomingLanes();
+				}
+				break;
+			case OUTER_TURN:
+				if (mergeLeg != null && mergeLeg != incoming && mergeLeg != outgoing && mergeLeg.isMotor()) {
+					crossed += mergeLeg.getConflictIncomingLanes();
+				}
+				break;
+			case UTURN:
+				for (Leg leg : node.getLegs()) {
+					if (leg != incoming && leg.isMotor()) {
+						crossed += leg.getConflictIncomingLanes();
+					}
+				}
+				break;
+			default:
+				break;
+		}
+		return crossed;
+	}
+
+	private static int getTargetDirectionalLanes(Leg outgoing) {
+		int lanes = outgoing.getOutgoingLanes();
+		if (lanes > 0) {
+			return lanes;
+		}
+		return Math.max(1, outgoing.getIncomingLanes());
+	}
+
+	private static boolean hasAnySignal(NodeContext node) {
+		for (Leg leg : node.getLegs()) {
+			if (leg.isVehicleSignal() || leg.isCrossingSignal()) {
+				return true;
 			}
 		}
-		int laneChanges = approachChanges + outgoingChanges;
-		double conflictSeconds = conflictLanes * configuration.getLaneTimeSeconds();
-		double laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds();
-		double totalSeconds = conflictSeconds + laneChangeSeconds;
-		return new MovementCost(movementType, conflictLanes, approachChanges, outgoingChanges,
-				conflictSeconds, laneChangeSeconds, totalSeconds);
+		return false;
+	}
+
+	private static boolean hasVehicleSignal(NodeContext node) {
+		for (Leg leg : node.getLegs()) {
+			if (leg.isVehicleSignal()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasCrossingSignal(NodeContext node) {
+		for (Leg leg : node.getLegs()) {
+			if (leg.isCrossingSignal()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static int getTotalIncomingMotorLanes(NodeContext node) {
@@ -468,6 +660,26 @@ public class JunctionConflictModel {
 		if (turnLanes != null && !turnLanes.trim().isEmpty()) {
 			tokens = turnLanes.split("\\|", -1);
 		}
+		if (configuration.isVulnerableUser() && configuration.isImplicitBicycleLane() && incoming.isMotor()) {
+			if (movementType == MovementType.STRAIGHT || movementType == MovementType.OUTER_TURN) {
+				return 0;
+			}
+			int laneCount = tokens != null && tokens.length > 0 ? tokens.length : incoming.getIncomingLanes();
+			if (laneCount <= 0) {
+				laneCount = 1;
+			}
+			int matching = -1;
+			if (tokens != null && tokens.length > 1) {
+				matching = findClosestMatchingLane(tokens, movementType, leftSideNavigation);
+			}
+			int targetLane;
+			if (matching >= 0) {
+				targetLane = matching;
+			} else {
+				targetLane = leftSideNavigation ? laneCount - 1 : 0;
+			}
+			return leftSideNavigation ? targetLane + 1 : laneCount - targetLane;
+		}
 		int laneCount = tokens != null && tokens.length > 0 ? tokens.length : incoming.getIncomingLanes();
 		if (laneCount <= 1) {
 			return 0;
@@ -482,6 +694,26 @@ public class JunctionConflictModel {
 		if (movementType == MovementType.INNER_TURN) {
 			int innermost = leftSideNavigation ? laneCount - 1 : 0;
 			return Math.abs(innermost - outermost);
+		}
+		return 0;
+	}
+
+	private int calculateOutgoingLaneChanges(Leg outgoing, MovementType movementType) {
+		if (movementType == MovementType.INNER_TURN || movementType == MovementType.UTURN) {
+			if (configuration.isVulnerableUser() && configuration.isImplicitBicycleLane() && outgoing.isMotor()) {
+				return Math.max(1, outgoing.getOutgoingLanes());
+			}
+			if (movementType == MovementType.INNER_TURN) {
+				return Math.max(0, outgoing.getOutgoingLanes() - 1);
+			}
+			return 0;
+		}
+		return 0;
+	}
+
+	private static int calculateLegacyOutgoingLaneChanges(Leg outgoing, MovementType movementType) {
+		if (movementType == MovementType.INNER_TURN) {
+			return Math.max(0, outgoing.getOutgoingLanes() - 1);
 		}
 		return 0;
 	}
@@ -680,13 +912,14 @@ public class JunctionConflictModel {
 
 	public static boolean isTrafficSignalApplicable(RouteDataObject road, int point,
 			boolean travelPositiveWay) {
-		return hasApplicableTrafficSignal(road, point, travelPositiveWay);
+		SignalInfo signal = getApplicableTrafficSignal(road, point, travelPositiveWay);
+		return signal.vehicleSignal || signal.crossingSignal;
 	}
 
-	private static boolean hasApplicableTrafficSignal(RouteDataObject road, int point,
+	private static SignalInfo getApplicableTrafficSignal(RouteDataObject road, int point,
 			boolean travelPositiveWay) {
+		SignalInfo signal = new SignalInfo();
 		int[] pointTypes = road.getPointTypes(point);
-		boolean hasSignal = false;
 		String signalDirection = null;
 		String direction = null;
 		if (pointTypes != null && road.region != null) {
@@ -697,8 +930,18 @@ public class JunctionConflictModel {
 				}
 				String tag = rule.getTag();
 				String value = rule.getValue();
-				if (value != null && value.toLowerCase(Locale.ROOT).startsWith("traffic_signals")) {
-					hasSignal = true;
+				if (value != null) {
+					String lower = value.toLowerCase(Locale.ROOT);
+					if (lower.startsWith("traffic_signals")) {
+						if ("crossing".equalsIgnoreCase(tag) || "crossing:signals".equalsIgnoreCase(tag)) {
+							signal.crossingSignal = true;
+						} else {
+							signal.vehicleSignal = true;
+						}
+					} else if ("crossing:signals".equalsIgnoreCase(tag)
+							&& "yes".equalsIgnoreCase(value.trim())) {
+						signal.crossingSignal = true;
+					}
 				}
 				if ("traffic_signals:direction".equalsIgnoreCase(tag) && value != null) {
 					signalDirection = value;
@@ -707,8 +950,8 @@ public class JunctionConflictModel {
 				}
 			}
 		}
-		if (!hasSignal) {
-			return false;
+		if (!signal.vehicleSignal && !signal.crossingSignal) {
+			return signal;
 		}
 		if (road.region != null) {
 			if (signalDirection == null) {
@@ -720,15 +963,20 @@ public class JunctionConflictModel {
 		}
 		String applicableDirection = signalDirection != null ? signalDirection : direction;
 		if (applicableDirection == null || applicableDirection.trim().isEmpty()) {
-			return true;
+			return signal;
 		}
+		boolean applies;
 		if ("forward".equalsIgnoreCase(applicableDirection.trim())) {
-			return travelPositiveWay;
+			applies = travelPositiveWay;
+		} else if ("backward".equalsIgnoreCase(applicableDirection.trim())) {
+			applies = !travelPositiveWay;
+		} else {
+			applies = true;
 		}
-		if ("backward".equalsIgnoreCase(applicableDirection.trim())) {
-			return !travelPositiveWay;
+		if (!applies) {
+			return new SignalInfo();
 		}
-		return true;
+		return signal;
 	}
 
 	private static int getRoadOneway(RouteDataObject road) {

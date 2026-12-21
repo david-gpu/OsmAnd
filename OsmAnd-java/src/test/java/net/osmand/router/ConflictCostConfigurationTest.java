@@ -3,6 +3,7 @@ package net.osmand.router;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
@@ -27,19 +28,18 @@ public class ConflictCostConfigurationTest {
 		GeneralRouter bicycle = builder.getRouter("bicycle");
 		assertNotNull(bicycle);
 
-		RoutingParameter laneTime = bicycle.getParameters().get(GeneralRouter.CONFLICT_LANE_TIME);
-		RoutingParameter laneChange = bicycle.getParameters().get(GeneralRouter.CONFLICT_LANE_CHANGE_TIME);
-		assertNotNull(laneTime);
-		assertNotNull(laneChange);
-		assertEquals(RoutingParameterType.NUMERIC, laneTime.getType());
-		assertEquals(RoutingParameterType.NUMERIC, laneChange.getType());
-		assertEquals(30, laneTime.getDefaultNumeric(), 1e-6);
-		assertEquals(20, laneChange.getDefaultNumeric(), 1e-6);
-		assertNotNull(laneTime.getName());
-		assertNotNull(laneTime.getDescription());
-		assertNotNull(laneTime.getPossibleValues());
-		assertNotNull(laneTime.getPossibleValueDescriptions());
-		assertEquals(laneTime.getPossibleValues().length, laneTime.getPossibleValueDescriptions().length);
+		RoutingParameter tolerance = bicycle.getParameters().get(GeneralRouter.TRAFFIC_STRESS_TOLERANCE);
+		assertNotNull(tolerance);
+		assertEquals(RoutingParameterType.NUMERIC, tolerance.getType());
+		assertEquals(50, tolerance.getDefaultNumeric(), 1e-6);
+		assertNotNull(tolerance.getName());
+		assertNotNull(tolerance.getDescription());
+		assertNotNull(tolerance.getPossibleValues());
+		assertNotNull(tolerance.getPossibleValueDescriptions());
+		assertEquals(5, tolerance.getPossibleValues().length);
+		assertEquals(tolerance.getPossibleValues().length, tolerance.getPossibleValueDescriptions().length);
+		assertNull(bicycle.getParameters().get(GeneralRouter.CONFLICT_LANE_TIME));
+		assertNull(bicycle.getParameters().get(GeneralRouter.CONFLICT_LANE_CHANGE_TIME));
 
 		Set<String> expectedExempt = new HashSet<>(Arrays.asList(
 				"footway", "cycleway", "path", "pedestrian", "steps", "bridleway"));
@@ -50,16 +50,46 @@ public class ConflictCostConfigurationTest {
 	public void testCarProfileDefaultsToDisabled() {
 		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
 		GeneralRouter car = builder.getRouter("car");
-		RoutingParameter laneTime = car.getParameters().get(GeneralRouter.CONFLICT_LANE_TIME);
-		RoutingParameter laneChange = car.getParameters().get(GeneralRouter.CONFLICT_LANE_CHANGE_TIME);
-		assertEquals(0, laneTime.getDefaultNumeric(), 1e-6);
-		assertEquals(0, laneChange.getDefaultNumeric(), 1e-6);
+		assertNull(car.getParameters().get(GeneralRouter.CONFLICT_LANE_TIME));
+		assertNull(car.getParameters().get(GeneralRouter.CONFLICT_LANE_CHANGE_TIME));
+		assertNull(car.getParameters().get(GeneralRouter.TRAFFIC_STRESS_TOLERANCE));
 		assertTrue(car.getConflictExemptHighways().isEmpty());
 		assertFalse(car.getJunctionConflictConfiguration().isEnabled());
 	}
 
 	@Test
-	public void testParameterOverridesReachCostModel() {
+	public void testTrafficStressToleranceReachesCostModel() {
+		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
+		Map<String, String> params = new HashMap<>();
+		params.put(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, "50");
+		RoutingConfiguration config = builder.build("bicycle", LIMITS, params);
+		GeneralRouter router = config.router;
+		ConflictCostConfiguration conflictConfig = router.getConflictCostConfiguration();
+		assertNotNull(conflictConfig);
+		assertEquals(30, conflictConfig.getLaneTimeSeconds(), 1e-6);
+		assertEquals(20, conflictConfig.getLaneChangeTimeSeconds(), 1e-6);
+		assertEquals(50, conflictConfig.getTrafficStressTolerance(), 1e-6);
+		assertEquals(1.0, conflictConfig.getVulnerableDangerMultiplier(), 1e-6);
+		assertTrue(conflictConfig.isEnabled());
+		assertTrue(conflictConfig.isVulnerableUser());
+		assertTrue(conflictConfig.isImplicitBicycleLane());
+		assertTrue(conflictConfig.isExemptHighway("cycleway"));
+
+		Map<String, String> lowStress = new HashMap<>();
+		lowStress.put(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, "0");
+		ConflictCostConfiguration low = builder.build("bicycle", LIMITS, lowStress).router
+				.getConflictCostConfiguration();
+		assertEquals(2.0, low.getVulnerableDangerMultiplier(), 1e-6);
+
+		Map<String, String> direct = new HashMap<>();
+		direct.put(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, "100");
+		ConflictCostConfiguration high = builder.build("bicycle", LIMITS, direct).router
+				.getConflictCostConfiguration();
+		assertEquals(0.5, high.getVulnerableDangerMultiplier(), 1e-6);
+	}
+
+	@Test
+	public void testInternalParameterOverridesStillReachCostModel() {
 		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
 		Map<String, String> params = new HashMap<>();
 		params.put(GeneralRouter.CONFLICT_LANE_TIME, "40");
@@ -94,6 +124,12 @@ public class ConflictCostConfigurationTest {
 		assertEquals(0, router.getConflictLaneTimeSeconds(), 1e-6);
 		assertEquals(0, router.getConflictLaneChangeTimeSeconds(), 1e-6);
 		assertFalse(router.getJunctionConflictConfiguration().isEnabled());
+
+		Map<String, String> toleranceParams = new HashMap<>();
+		toleranceParams.put(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, "not-a-number");
+		GeneralRouter toleranceRouter = builder.build("bicycle", LIMITS, toleranceParams).router;
+		assertEquals(50, toleranceRouter.getTrafficStressTolerance(), 1e-6);
+		assertTrue(toleranceRouter.getJunctionConflictConfiguration().isEnabled());
 	}
 
 	@Test
@@ -112,5 +148,22 @@ public class ConflictCostConfigurationTest {
 		assertEquals(0, config.getLaneChangeTimeSeconds(), 1e-6);
 		assertFalse(config.isEnabled());
 		assertEquals(new HashSet<>(Arrays.asList("footway")), config.getExemptHighways());
+		assertFalse(config.isVulnerableUser());
+		assertFalse(config.isImplicitBicycleLane());
+		assertEquals(1.0, config.getVulnerableDangerMultiplier(), 1e-6);
+	}
+
+	@Test
+	public void testConfigurationClampsVulnerableFactorsAndTolerance() {
+		ConflictCostConfiguration config = new ConflictCostConfiguration(30, 20, new HashSet<>(),
+				true, true, 150, -1, 2, 0.5, -3);
+		assertEquals(100, config.getTrafficStressTolerance(), 1e-6);
+		assertEquals(0.5, config.getVulnerableDangerMultiplier(), 1e-6);
+		assertEquals(0, config.getSignalizedCrossingFactor(), 1e-6);
+		assertEquals(1, config.getMergeLaneFactor(), 1e-6);
+		assertEquals(0.5, config.getPermissiveTurnFactor(), 1e-6);
+		assertEquals(1.0, config.getOncomingFactor(), 1e-6);
+		assertTrue(config.isVulnerableUser());
+		assertTrue(config.isImplicitBicycleLane());
 	}
 }

@@ -76,17 +76,17 @@ public class JunctionConflictRoutingTest {
 	}
 
 	@Test
-	public void testTrafficSignalProtectsStraightMovement() throws Exception {
+	public void testTrafficSignalDiscountsStraightMovementButKeepsPermissiveRisk() throws Exception {
 		LatLon start = new LatLon(52.0098, 13.0);
 		LatLon end = new LatLon(52.0102, 13.0);
-		assertEquals(0, delta(start, end), 0.5);
+		assertEquals(22.5, delta(start, end), 1.0);
 	}
 
 	@Test
-	public void testTJunctionChargesMergeLaneAndOutgoingLaneChange() throws Exception {
+	public void testTJunctionChargesMergeLaneAndImplicitBicycleLaneMerges() throws Exception {
 		LatLon start = new LatLon(52.0198, 13.0);
 		LatLon end = new LatLon(52.02, 12.9998);
-		assertEquals(50, delta(start, end), 1.0);
+		assertEquals(90, delta(start, end), 1.0);
 	}
 
 	@Test

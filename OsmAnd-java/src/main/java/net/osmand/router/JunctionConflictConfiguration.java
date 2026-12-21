@@ -7,13 +7,42 @@ import java.util.Set;
 
 public class JunctionConflictConfiguration {
 
+	public static final double DEFAULT_SIGNALIZED_CROSSING_FACTOR = 0.4;
+	public static final double DEFAULT_MERGE_LANE_FACTOR = 0.75;
+	public static final double DEFAULT_PERMISSIVE_TURN_FACTOR = 0.75;
+	public static final double DEFAULT_ONCOMING_FACTOR = 1.0;
+	public static final double DEFAULT_TRAFFIC_STRESS_TOLERANCE = 50.0;
+
 	private final double laneTimeSeconds;
 	private final double laneChangeTimeSeconds;
 	private final Set<String> exemptHighways;
 	private final Set<String> exemptHighwaysLowerCase;
+	private final boolean vulnerableUser;
+	private final boolean implicitBicycleLane;
+	private final double trafficStressTolerance;
+	private final double signalizedCrossingFactor;
+	private final double mergeLaneFactor;
+	private final double permissiveTurnFactor;
+	private final double oncomingFactor;
 
 	public JunctionConflictConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
 			Set<String> exemptHighways) {
+		this(laneTimeSeconds, laneChangeTimeSeconds, exemptHighways, false, false,
+				DEFAULT_TRAFFIC_STRESS_TOLERANCE);
+	}
+
+	public JunctionConflictConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
+			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane,
+			double trafficStressTolerance) {
+		this(laneTimeSeconds, laneChangeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
+				trafficStressTolerance, DEFAULT_SIGNALIZED_CROSSING_FACTOR, DEFAULT_MERGE_LANE_FACTOR,
+				DEFAULT_PERMISSIVE_TURN_FACTOR, DEFAULT_ONCOMING_FACTOR);
+	}
+
+	public JunctionConflictConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
+			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane,
+			double trafficStressTolerance, double signalizedCrossingFactor, double mergeLaneFactor,
+			double permissiveTurnFactor, double oncomingFactor) {
 		this.laneTimeSeconds = sanitizeWeight(laneTimeSeconds);
 		this.laneChangeTimeSeconds = sanitizeWeight(laneChangeTimeSeconds);
 		Set<String> copy = new LinkedHashSet<>();
@@ -33,6 +62,13 @@ public class JunctionConflictConfiguration {
 			lowerCase.add(highway.toLowerCase(Locale.ROOT));
 		}
 		this.exemptHighwaysLowerCase = Collections.unmodifiableSet(lowerCase);
+		this.vulnerableUser = vulnerableUser;
+		this.implicitBicycleLane = vulnerableUser && implicitBicycleLane;
+		this.trafficStressTolerance = sanitizeTolerance(trafficStressTolerance);
+		this.signalizedCrossingFactor = sanitizeFactor(signalizedCrossingFactor, DEFAULT_SIGNALIZED_CROSSING_FACTOR);
+		this.mergeLaneFactor = sanitizeFactor(mergeLaneFactor, DEFAULT_MERGE_LANE_FACTOR);
+		this.permissiveTurnFactor = sanitizeFactor(permissiveTurnFactor, DEFAULT_PERMISSIVE_TURN_FACTOR);
+		this.oncomingFactor = sanitizeNonNegative(oncomingFactor, DEFAULT_ONCOMING_FACTOR);
 	}
 
 	public static JunctionConflictConfiguration disabled() {
@@ -56,6 +92,27 @@ public class JunctionConflictConfiguration {
 	private static double sanitizeWeight(double value) {
 		if (Double.isNaN(value) || Double.isInfinite(value) || value < 0) {
 			return 0;
+		}
+		return value;
+	}
+
+	private static double sanitizeTolerance(double value) {
+		if (Double.isNaN(value) || Double.isInfinite(value)) {
+			return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
+		}
+		return Math.max(0, Math.min(100, value));
+	}
+
+	private static double sanitizeFactor(double value, double fallback) {
+		if (Double.isNaN(value) || Double.isInfinite(value)) {
+			return fallback;
+		}
+		return Math.max(0, Math.min(1, value));
+	}
+
+	private static double sanitizeNonNegative(double value, double fallback) {
+		if (Double.isNaN(value) || Double.isInfinite(value) || value < 0) {
+			return fallback;
 		}
 		return value;
 	}
@@ -86,6 +143,45 @@ public class JunctionConflictConfiguration {
 
 	public Set<String> getExemptHighways() {
 		return exemptHighways;
+	}
+
+	public boolean isVulnerableUser() {
+		return vulnerableUser;
+	}
+
+	public boolean isImplicitBicycleLane() {
+		return implicitBicycleLane;
+	}
+
+	public double getTrafficStressTolerance() {
+		return trafficStressTolerance;
+	}
+
+	public double getSignalizedCrossingFactor() {
+		return signalizedCrossingFactor;
+	}
+
+	public double getMergeLaneFactor() {
+		return mergeLaneFactor;
+	}
+
+	public double getPermissiveTurnFactor() {
+		return permissiveTurnFactor;
+	}
+
+	public double getOncomingFactor() {
+		return oncomingFactor;
+	}
+
+	public double getVulnerableDangerMultiplier() {
+		if (!vulnerableUser) {
+			return 1.0;
+		}
+		double tolerance = trafficStressTolerance;
+		if (tolerance <= 50.0) {
+			return 2.0 - tolerance / 50.0;
+		}
+		return 1.0 - 0.5 * (tolerance - 50.0) / 50.0;
 	}
 
 	public boolean isEnabled() {

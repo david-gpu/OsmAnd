@@ -70,6 +70,71 @@ public class JunctionConflictModelCompatTest {
 		return new double[] { bearing, incoming, outgoing, motor ? 1 : 0, protectedApproach ? 1 : 0 };
 	}
 
+	private void assertSameVulnerableCost(String label, List<double[]> legSpecs, int incomingIndex,
+			int outgoingIndex, double tolerance) {
+		net.osmand.router.JunctionConflictModel.Leg[] javaLegs = new net.osmand.router.JunctionConflictModel.Leg[legSpecs
+				.size()];
+		net.osmand.shared.routing.JunctionConflictModel.Leg[] sharedLegs = new net.osmand.shared.routing.JunctionConflictModel.Leg[legSpecs
+				.size()];
+		for (int i = 0; i < legSpecs.size(); i++) {
+			double[] spec = legSpecs.get(i);
+			boolean motor = spec[3] != 0;
+			boolean vehicleSignal = spec[4] != 0;
+			boolean crossingSignal = spec[5] != 0;
+			javaLegs[i] = new net.osmand.router.JunctionConflictModel.Leg(spec[0], (int) spec[1], (int) spec[2],
+					motor, null, vehicleSignal, crossingSignal);
+			sharedLegs[i] = new net.osmand.shared.routing.JunctionConflictModel.Leg(spec[0], (int) spec[1],
+					(int) spec[2], motor, null, vehicleSignal, crossingSignal);
+		}
+		net.osmand.router.JunctionConflictModel javaModel = new net.osmand.router.JunctionConflictModel(
+				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet(), true, true,
+						tolerance));
+		net.osmand.shared.routing.JunctionConflictModel sharedModel =
+				new net.osmand.shared.routing.JunctionConflictModel(
+						new net.osmand.shared.routing.JunctionConflictConfiguration(30.0, 20.0,
+								Collections.emptySet(), true, true, tolerance));
+		NodeContext javaNode = new NodeContext(Arrays.asList(javaLegs), false);
+		MovementCost javaCost = javaModel.calculateMovementCost(javaNode, javaLegs[incomingIndex],
+				javaLegs[outgoingIndex]);
+		net.osmand.shared.routing.JunctionConflictModel.NodeContext sharedNode =
+				new net.osmand.shared.routing.JunctionConflictModel.NodeContext(Arrays.asList(sharedLegs), false);
+		net.osmand.shared.routing.JunctionConflictModel.MovementCost sharedCost = sharedModel
+				.calculateMovementCost(sharedNode, sharedLegs[incomingIndex], sharedLegs[outgoingIndex]);
+
+		assertEquals(label + " conflictLanes", javaCost.getConflictLanes(), sharedCost.getConflictLanes());
+		assertEquals(label + " effectiveConflictLanes", javaCost.getEffectiveConflictLanes(),
+				sharedCost.getEffectiveConflictLanes(), DELTA);
+		assertEquals(label + " laneChanges", javaCost.getLaneChanges(), sharedCost.getLaneChanges());
+		assertEquals(label + " totalSeconds", javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
+	}
+
+	private static double[] vulnerableSpec(double bearing, int incoming, int outgoing, boolean motor,
+			boolean vehicleSignal, boolean crossingSignal) {
+		return new double[] { bearing, incoming, outgoing, motor ? 1 : 0, vehicleSignal ? 1 : 0,
+				crossingSignal ? 1 : 0 };
+	}
+
+	@Test
+	public void testVulnerableMovementCostsMatchBetweenJavaAndShared() {
+		assertSameVulnerableCost("signalized crossing", Arrays.asList(
+				vulnerableSpec(NORTH, 0, 1, true, false, false),
+				vulnerableSpec(EAST, 1, 1, false, false, false),
+				vulnerableSpec(SOUTH, 1, 0, true, false, false),
+				vulnerableSpec(WEST, 1, 1, false, false, true)), 3, 1, 25);
+
+		assertSameVulnerableCost("trail to road inner merge", Arrays.asList(
+				vulnerableSpec(NORTH, 1, 0, true, false, false),
+				vulnerableSpec(EAST, 1, 1, false, false, true),
+				vulnerableSpec(SOUTH, 0, 2, true, false, false),
+				vulnerableSpec(WEST, 1, 1, false, false, false)), 1, 2, 75);
+
+		assertSameVulnerableCost("protected left on multi-lane road", Arrays.asList(
+				vulnerableSpec(NORTH, 3, 3, true, false, false),
+				vulnerableSpec(EAST, 1, 1, true, false, false),
+				vulnerableSpec(SOUTH, 3, 3, true, true, false),
+				vulnerableSpec(WEST, 2, 2, true, false, false)), 2, 3, 100);
+	}
+
 	@Test
 	public void testCrossingMovementCostsMatchBetweenJavaAndShared() {
 		assertSameCost("straight non-motor", Arrays.asList(

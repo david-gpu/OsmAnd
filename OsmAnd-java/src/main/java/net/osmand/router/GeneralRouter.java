@@ -59,7 +59,11 @@ public class GeneralRouter implements VehicleRouter {
 	public static final String CHECK_ALLOW_PRIVATE_NEEDED = "check_allow_private_needed";
 	public static final String CONFLICT_LANE_TIME = "conflict_lane_time";
 	public static final String CONFLICT_LANE_CHANGE_TIME = "conflict_lane_change_time";
+	public static final String TRAFFIC_STRESS_TOLERANCE = "traffic_stress_tolerance";
 	public static final String CONFLICT_EXEMPT_HIGHWAYS = "conflictExemptHighways";
+	public static final double DEFAULT_CONFLICT_LANE_TIME = 30.0;
+	public static final double DEFAULT_CONFLICT_LANE_CHANGE_TIME = 20.0;
+	public static final double DEFAULT_TRAFFIC_STRESS_TOLERANCE = 50.0;
 	private static final double MIN_DISTANCE_SLOPE_ROUND = 10;
 
 	private static boolean USE_CACHE = true;
@@ -100,6 +104,7 @@ public class GeneralRouter implements VehicleRouter {
 	private GeneralRouterProfile profile;
 	public double conflictLaneTime;
 	public double conflictLaneChangeTime;
+	public double trafficStressTolerance = DEFAULT_TRAFFIC_STRESS_TOLERANCE;
 	public String conflictExemptHighwaysValue = "";
 	private Set<String> conflictExemptHighways = Collections.emptySet();
 	private ConflictCostConfiguration conflictConfiguration = ConflictCostConfiguration.disabled();
@@ -161,8 +166,23 @@ public class GeneralRouter implements VehicleRouter {
 		ruleToValue = parent.ruleToValue;
 		parameters = parent.parameters;
 		profileName = parent.profileName;
-		conflictLaneTime = parseConflictWeight(params.get(CONFLICT_LANE_TIME));
-		conflictLaneChangeTime = parseConflictWeight(params.get(CONFLICT_LANE_CHANGE_TIME));
+		boolean vulnerableProfile = isVulnerableProfile(profile);
+		boolean hasLegacyConflict = params.containsKey(CONFLICT_LANE_TIME)
+				|| params.containsKey(CONFLICT_LANE_CHANGE_TIME);
+		boolean hasTolerance = params.containsKey(TRAFFIC_STRESS_TOLERANCE);
+		if (hasLegacyConflict) {
+			conflictLaneTime = parseConflictWeight(params.get(CONFLICT_LANE_TIME));
+			conflictLaneChangeTime = parseConflictWeight(params.get(CONFLICT_LANE_CHANGE_TIME));
+			trafficStressTolerance = parseTrafficStressTolerance(params.get(TRAFFIC_STRESS_TOLERANCE));
+		} else if (hasTolerance && vulnerableProfile) {
+			conflictLaneTime = DEFAULT_CONFLICT_LANE_TIME;
+			conflictLaneChangeTime = DEFAULT_CONFLICT_LANE_CHANGE_TIME;
+			trafficStressTolerance = parseTrafficStressTolerance(params.get(TRAFFIC_STRESS_TOLERANCE));
+		} else {
+			conflictLaneTime = 0;
+			conflictLaneChangeTime = 0;
+			trafficStressTolerance = DEFAULT_TRAFFIC_STRESS_TOLERANCE;
+		}
 		updateConflictConfiguration();
 		
 		objectAttributes = new RouteAttributeContext[RouteDataObjectAttribute.values().length];
@@ -308,7 +328,12 @@ public class GeneralRouter implements VehicleRouter {
 
 	private void updateConflictConfiguration() {
 		conflictConfiguration = new ConflictCostConfiguration(conflictLaneTime, conflictLaneChangeTime,
-				conflictExemptHighways);
+				conflictExemptHighways, isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE,
+				trafficStressTolerance);
+	}
+
+	private static boolean isVulnerableProfile(GeneralRouterProfile profile) {
+		return profile == GeneralRouterProfile.BICYCLE || profile == GeneralRouterProfile.PEDESTRIAN;
 	}
 
 	private static double parseConflictWeight(String value) {
@@ -326,6 +351,21 @@ public class GeneralRouter implements VehicleRouter {
 		}
 	}
 
+	private static double parseTrafficStressTolerance(String value) {
+		if (value == null) {
+			return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
+		}
+		try {
+			double parsed = Double.parseDouble(value.trim());
+			if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
+				return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
+			}
+			return Math.max(0, Math.min(100, parsed));
+		} catch (NumberFormatException e) {
+			return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
+		}
+	}
+
 	public JunctionConflictConfiguration getJunctionConflictConfiguration() {
 		return conflictConfiguration;
 	}
@@ -340,6 +380,10 @@ public class GeneralRouter implements VehicleRouter {
 
 	public double getConflictLaneChangeTimeSeconds() {
 		return conflictConfiguration.getLaneChangeTimeSeconds();
+	}
+
+	public double getTrafficStressTolerance() {
+		return conflictConfiguration.getTrafficStressTolerance();
 	}
 
 	public Set<String> getConflictExemptHighways() {

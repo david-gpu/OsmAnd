@@ -49,6 +49,7 @@ class GeneralRouter : VehicleRouter {
 	private var profileName: String = ""
 	private var conflictLaneTime = 0.0
 	private var conflictLaneChangeTime = 0.0
+	private var trafficStressTolerance = DEFAULT_TRAFFIC_STRESS_TOLERANCE
 	private var conflictExemptHighways: Set<String> = emptySet()
 	private var conflictConfiguration: ConflictCostConfiguration = ConflictCostConfiguration.disabled()
 
@@ -140,8 +141,23 @@ class GeneralRouter : VehicleRouter {
 		ruleToValue = parent.ruleToValue
 		parameters = parent.parameters
 		profileName = parent.profileName
-		conflictLaneTime = parseConflictWeight(params[CONFLICT_LANE_TIME])
-		conflictLaneChangeTime = parseConflictWeight(params[CONFLICT_LANE_CHANGE_TIME])
+		val vulnerableProfile = isVulnerableProfile(profile)
+		val hasLegacyConflict = params.containsKey(CONFLICT_LANE_TIME) ||
+			params.containsKey(CONFLICT_LANE_CHANGE_TIME)
+		val hasTolerance = params.containsKey(TRAFFIC_STRESS_TOLERANCE)
+		if (hasLegacyConflict) {
+			conflictLaneTime = parseConflictWeight(params[CONFLICT_LANE_TIME])
+			conflictLaneChangeTime = parseConflictWeight(params[CONFLICT_LANE_CHANGE_TIME])
+			trafficStressTolerance = parseTrafficStressTolerance(params[TRAFFIC_STRESS_TOLERANCE])
+		} else if (hasTolerance && vulnerableProfile) {
+			conflictLaneTime = DEFAULT_CONFLICT_LANE_TIME
+			conflictLaneChangeTime = DEFAULT_CONFLICT_LANE_CHANGE_TIME
+			trafficStressTolerance = parseTrafficStressTolerance(params[TRAFFIC_STRESS_TOLERANCE])
+		} else {
+			conflictLaneTime = 0.0
+			conflictLaneChangeTime = 0.0
+			trafficStressTolerance = DEFAULT_TRAFFIC_STRESS_TOLERANCE
+		}
 		updateConflictConfiguration()
 
 		objectAttributes = Array(RouteDataObjectAttribute.entries.size) { i ->
@@ -259,8 +275,14 @@ class GeneralRouter : VehicleRouter {
 	}
 
 	private fun updateConflictConfiguration() {
-		conflictConfiguration = ConflictCostConfiguration(conflictLaneTime, conflictLaneChangeTime, conflictExemptHighways)
+		conflictConfiguration = ConflictCostConfiguration(
+			conflictLaneTime, conflictLaneChangeTime, conflictExemptHighways,
+			isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE, trafficStressTolerance
+		)
 	}
+
+	private fun isVulnerableProfile(profile: GeneralRouterProfile): Boolean =
+		profile == GeneralRouterProfile.BICYCLE || profile == GeneralRouterProfile.PEDESTRIAN
 
 	private fun parseConflictWeight(value: String?): Double {
 		if (value == null) {
@@ -270,6 +292,17 @@ class GeneralRouter : VehicleRouter {
 		return if (parsed.isNaN() || parsed.isInfinite() || parsed < 0) 0.0 else parsed
 	}
 
+	private fun parseTrafficStressTolerance(value: String?): Double {
+		if (value == null) {
+			return DEFAULT_TRAFFIC_STRESS_TOLERANCE
+		}
+		val parsed = value.trim().toDoubleOrNull() ?: return DEFAULT_TRAFFIC_STRESS_TOLERANCE
+		if (parsed.isNaN() || parsed.isInfinite()) {
+			return DEFAULT_TRAFFIC_STRESS_TOLERANCE
+		}
+		return maxOf(0.0, minOf(100.0, parsed))
+	}
+
 	fun getJunctionConflictConfiguration(): JunctionConflictConfiguration = conflictConfiguration
 
 	fun getConflictCostConfiguration(): ConflictCostConfiguration = conflictConfiguration
@@ -277,6 +310,8 @@ class GeneralRouter : VehicleRouter {
 	fun getConflictLaneTimeSeconds(): Double = conflictConfiguration.getLaneTimeSeconds()
 
 	fun getConflictLaneChangeTimeSeconds(): Double = conflictConfiguration.getLaneChangeTimeSeconds()
+
+	fun getTrafficStressTolerance(): Double = conflictConfiguration.getTrafficStressTolerance()
 
 	fun getConflictExemptHighways(): Set<String> = conflictConfiguration.getExemptHighways()
 
@@ -1286,7 +1321,11 @@ class GeneralRouter : VehicleRouter {
 		const val CHECK_ALLOW_PRIVATE_NEEDED = "check_allow_private_needed"
 		const val CONFLICT_LANE_TIME = "conflict_lane_time"
 		const val CONFLICT_LANE_CHANGE_TIME = "conflict_lane_change_time"
+		const val TRAFFIC_STRESS_TOLERANCE = "traffic_stress_tolerance"
 		const val CONFLICT_EXEMPT_HIGHWAYS = "conflictExemptHighways"
+		const val DEFAULT_CONFLICT_LANE_TIME = 30.0
+		const val DEFAULT_CONFLICT_LANE_CHANGE_TIME = 20.0
+		const val DEFAULT_TRAFFIC_STRESS_TOLERANCE = 50.0
 
 		private const val MIN_DISTANCE_SLOPE_ROUND = 10.0
 
