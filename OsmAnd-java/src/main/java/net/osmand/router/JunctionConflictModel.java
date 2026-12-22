@@ -65,28 +65,34 @@ public class JunctionConflictModel {
 	};
 
 	private static final MovementQuery[] QUERIES_STRAIGHT_UNPROTECTED = {
+			new MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
+			new MovementQuery(RelDir.OUTER, Turn.RIGHT, RelDir.FRONT),
 			new MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER),
 			new MovementQuery(RelDir.OUTER, Turn.STRAIGHT, RelDir.INNER),
-			new MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
 			new MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
 	};
 
 	private static final MovementQuery[] QUERIES_INNER_PROTECTED = {
-			new MovementQuery(RelDir.INNER, Turn.LEFT, RelDir.FRONT)
+			new MovementQuery(RelDir.FRONT, Turn.STRAIGHT, RelDir.BACK)
 	};
 
 	private static final MovementQuery[] QUERIES_INNER_UNPROTECTED = {
 			new MovementQuery(RelDir.FRONT, Turn.STRAIGHT, RelDir.BACK),
-			new MovementQuery(RelDir.INNER, Turn.LEFT, RelDir.FRONT),
-			new MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER),
-			new MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
+			new MovementQuery(RelDir.FRONT, Turn.RIGHT, RelDir.INNER),
+			new MovementQuery(RelDir.OUTER, Turn.STRAIGHT, RelDir.INNER)
 	};
 
 	private static final MovementQuery[] QUERIES_OUTER = new MovementQuery[0];
 
-	private static final MovementQuery[] QUERIES_UTURN = {
+	private static final MovementQuery[] QUERIES_UTURN_PROTECTED = {
 			new MovementQuery(RelDir.FRONT, Turn.STRAIGHT, RelDir.BACK),
 			new MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
+	};
+
+	private static final MovementQuery[] QUERIES_UTURN_UNPROTECTED = {
+			new MovementQuery(RelDir.FRONT, Turn.STRAIGHT, RelDir.BACK),
+			new MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK),
+			new MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER)
 	};
 
 	public enum MovementType {
@@ -108,6 +114,7 @@ public class JunctionConflictModel {
 		private final boolean protectedApproach;
 		private final boolean vehicleSignal;
 		private final boolean crossingSignal;
+		private final String highway;
 
 		public Leg(long roadId, int nodePointIndex, int otherPointIndex, double bearing,
 				int incomingLanes, int outgoingLanes, boolean motor,
@@ -118,7 +125,21 @@ public class JunctionConflictModel {
 
 		public Leg(long roadId, int nodePointIndex, int otherPointIndex, double bearing,
 				int incomingLanes, int outgoingLanes, boolean motor,
+				String incomingTurnLanes, boolean protectedApproach, String highway) {
+			this(roadId, nodePointIndex, otherPointIndex, bearing, incomingLanes, outgoingLanes, motor,
+					incomingTurnLanes, protectedApproach, protectedApproach, highway);
+		}
+
+		public Leg(long roadId, int nodePointIndex, int otherPointIndex, double bearing,
+				int incomingLanes, int outgoingLanes, boolean motor,
 				String incomingTurnLanes, boolean vehicleSignal, boolean crossingSignal) {
+			this(roadId, nodePointIndex, otherPointIndex, bearing, incomingLanes, outgoingLanes, motor,
+					incomingTurnLanes, vehicleSignal, crossingSignal, null);
+		}
+
+		public Leg(long roadId, int nodePointIndex, int otherPointIndex, double bearing,
+				int incomingLanes, int outgoingLanes, boolean motor,
+				String incomingTurnLanes, boolean vehicleSignal, boolean crossingSignal, String highway) {
 			this.roadId = roadId;
 			this.nodePointIndex = nodePointIndex;
 			this.otherPointIndex = otherPointIndex;
@@ -130,6 +151,7 @@ public class JunctionConflictModel {
 			this.vehicleSignal = vehicleSignal;
 			this.crossingSignal = crossingSignal;
 			this.protectedApproach = vehicleSignal || crossingSignal;
+			this.highway = highway;
 		}
 
 		public Leg(double bearing, int incomingLanes, int outgoingLanes, boolean motor,
@@ -138,9 +160,21 @@ public class JunctionConflictModel {
 		}
 
 		public Leg(double bearing, int incomingLanes, int outgoingLanes, boolean motor,
+				String incomingTurnLanes, boolean protectedApproach, String highway) {
+			this(0L, 0, 0, bearing, incomingLanes, outgoingLanes, motor, incomingTurnLanes, protectedApproach,
+					highway);
+		}
+
+		public Leg(double bearing, int incomingLanes, int outgoingLanes, boolean motor,
 				String incomingTurnLanes, boolean vehicleSignal, boolean crossingSignal) {
 			this(0L, 0, 0, bearing, incomingLanes, outgoingLanes, motor, incomingTurnLanes, vehicleSignal,
 					crossingSignal);
+		}
+
+		public Leg(double bearing, int incomingLanes, int outgoingLanes, boolean motor,
+				String incomingTurnLanes, boolean vehicleSignal, boolean crossingSignal, String highway) {
+			this(0L, 0, 0, bearing, incomingLanes, outgoingLanes, motor, incomingTurnLanes, vehicleSignal,
+					crossingSignal, highway);
 		}
 
 		public long getRoadId() {
@@ -185,6 +219,10 @@ public class JunctionConflictModel {
 
 		public boolean isCrossingSignal() {
 			return crossingSignal;
+		}
+
+		public String getHighway() {
+			return highway;
 		}
 
 		public int getConflictIncomingLanes() {
@@ -327,6 +365,21 @@ public class JunctionConflictModel {
 		private boolean crossingSignal;
 	}
 
+	private static class ConflictCount {
+		private int lanes;
+		private double weightedLanes;
+
+		private void add(double multiplier) {
+			lanes++;
+			weightedLanes += multiplier;
+		}
+
+		private void add(ConflictCount other) {
+			lanes += other.lanes;
+			weightedLanes += other.weightedLanes;
+		}
+	}
+
 	private final JunctionConflictConfiguration configuration;
 
 	public JunctionConflictModel(JunctionConflictConfiguration configuration) {
@@ -377,8 +430,9 @@ public class JunctionConflictModel {
 		boolean incomingPositive = !rayPositive;
 		String turnLanes = getTurnLanes(road, oneway, incomingPositive);
 		SignalInfo signal = getApplicableTrafficSignal(road, nodePoint, incomingPositive);
+		String highway = getHighway(road);
 		legs.add(new Leg(road.getId(), nodePoint, otherPoint, bearing, incomingLanes, outgoingLanes,
-				motor, turnLanes, signal.vehicleSignal, signal.crossingSignal));
+				motor, turnLanes, signal.vehicleSignal, signal.crossingSignal, highway));
 	}
 
 	public MovementCost calculateMovementCost(NodeContext node, RouteSegment incomingSegment,
@@ -453,18 +507,24 @@ public class JunctionConflictModel {
 		boolean leftSide = node.isLeftSideNavigation();
 		Map<RelDir, List<Leg>> sectors = buildSectors(node, incoming);
 		Map<Leg, List<Lane>> laneCache = new IdentityHashMap<>();
-		int conflictLanes = conflictCount(sectors, leftSide, laneCache, movementType,
+		ConflictCount conflict = conflictCount(sectors, leftSide, laneCache, movementType,
 				incoming.isProtectedApproach());
+		int conflictLanes = conflict.lanes;
+		double weightedConflictLanes = conflict.weightedLanes;
 		int[] mergeCounts = movementMergeCounts(incoming, outgoing, movementType, leftSide, laneCache);
 		int approachChanges = mergeCounts[0];
 		int outgoingChanges = mergeCounts[1];
-		int laneChanges = mergeCounts[2];
+		double incomingMergeMultiplier = configuration.getHighwayCostMultiplier(incoming.getHighway());
+		double outgoingMergeMultiplier = configuration.getHighwayCostMultiplier(outgoing.getHighway());
+		double weightedLaneChanges = approachChanges * incomingMergeMultiplier
+				+ outgoingChanges * outgoingMergeMultiplier;
 		double multiplier = configuration.getVulnerableDangerMultiplier();
-		double conflictSeconds = conflictLanes * configuration.getLaneTimeSeconds() * multiplier;
-		double laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds() * multiplier;
+		double conflictSeconds = weightedConflictLanes * configuration.getLaneTimeSeconds() * multiplier;
+		double laneChangeSeconds = weightedLaneChanges * configuration.getLaneChangeTimeSeconds()
+				* multiplier;
 		double totalSeconds = conflictSeconds + laneChangeSeconds;
 		return new MovementCost(movementType, conflictLanes, approachChanges, outgoingChanges,
-				conflictLanes, conflictSeconds, laneChangeSeconds, totalSeconds);
+				weightedConflictLanes, conflictSeconds, laneChangeSeconds, totalSeconds);
 	}
 
 	private static MovementQuery[] getConflictQueries(MovementType movementType, boolean protectedApproach) {
@@ -474,7 +534,7 @@ public class JunctionConflictModel {
 			case INNER_TURN:
 				return protectedApproach ? QUERIES_INNER_PROTECTED : QUERIES_INNER_UNPROTECTED;
 			case UTURN:
-				return QUERIES_UTURN;
+				return protectedApproach ? QUERIES_UTURN_PROTECTED : QUERIES_UTURN_UNPROTECTED;
 			case OUTER_TURN:
 			default:
 				return QUERIES_OUTER;
@@ -507,49 +567,59 @@ public class JunctionConflictModel {
 		return inner ? RelDir.INNER : RelDir.OUTER;
 	}
 
-	private static int conflictCount(Map<RelDir, List<Leg>> sectors, boolean leftSide,
+	private ConflictCount conflictCount(Map<RelDir, List<Leg>> sectors, boolean leftSide,
 			Map<Leg, List<Lane>> laneCache, MovementType movementType, boolean protectedApproach) {
+		ConflictCount count = new ConflictCount();
 		if (movementType == MovementType.OUTER_TURN) {
-			return protectedApproach ? 0 : outerTurnConflictCount(sectors);
+			if (!protectedApproach) {
+				count.add(outerTurnConflictCount(sectors));
+			}
+			return count;
 		}
-		int count = 0;
+		if (movementType == MovementType.UTURN) {
+			List<Leg> back = sectors.get(RelDir.BACK);
+			if (back == null || !hasMotorDestination(back)) {
+				return count;
+			}
+		}
 		for (MovementQuery query : getConflictQueries(movementType, protectedApproach)) {
-			count += countLanesForQuery(sectors, leftSide, laneCache, query);
+			count.add(countLanesForQuery(sectors, leftSide, laneCache, query));
 		}
 		return count;
 	}
 
-	private static int outerTurnConflictCount(Map<RelDir, List<Leg>> sectors) {
+	private ConflictCount outerTurnConflictCount(Map<RelDir, List<Leg>> sectors) {
+		ConflictCount count = new ConflictCount();
 		List<Leg> dest = sectors.get(RelDir.OUTER);
 		if (dest == null || !hasMotorDestination(dest)) {
-			return 0;
+			return count;
 		}
 		List<Leg> source = sectors.get(RelDir.INNER);
 		if (source == null) {
-			return 0;
+			return count;
 		}
-		int count = 0;
 		for (Leg leg : source) {
 			if (leg.isMotor() && leg.getIncomingLanes() > 0) {
-				count++;
+				count.add(configuration.getHighwayCostMultiplier(leg.getHighway()));
 			}
 		}
 		return count;
 	}
 
-	private static int countLanesForQuery(Map<RelDir, List<Leg>> sectors, boolean leftSide,
+	private ConflictCount countLanesForQuery(Map<RelDir, List<Leg>> sectors, boolean leftSide,
 			Map<Leg, List<Lane>> laneCache, MovementQuery query) {
+		ConflictCount count = new ConflictCount();
 		List<Leg> source = sectors.get(query.source);
 		List<Leg> dest = sectors.get(query.dest);
 		if (source == null || dest == null || source.isEmpty() || !hasMotorDestination(dest)) {
-			return 0;
+			return count;
 		}
 		Turn turn = leftSide ? mirrorTurn(query.turn) : query.turn;
-		int count = 0;
 		for (Leg leg : source) {
+			double legMultiplier = configuration.getHighwayCostMultiplier(leg.getHighway());
 			for (Lane lane : getMotorLanes(leg, leftSide, laneCache)) {
 				if (lane.turns.contains(turn)) {
-					count++;
+					count.add(legMultiplier);
 				}
 			}
 		}
@@ -1002,13 +1072,7 @@ public class JunctionConflictModel {
 	}
 
 	public static boolean isMotorRoad(RouteDataObject road, JunctionConflictConfiguration configuration) {
-		String highway = null;
-		if (road.region != null && road.types != null) {
-			highway = road.getHighway();
-			if (highway == null) {
-				highway = road.getValue("highway");
-			}
-		}
+		String highway = getHighway(road);
 		if (configuration.isExemptHighway(highway)) {
 			return false;
 		}
@@ -1019,6 +1083,17 @@ public class JunctionConflictModel {
 			return false;
 		}
 		return true;
+	}
+
+	private static String getHighway(RouteDataObject road) {
+		if (road.region == null || road.types == null) {
+			return null;
+		}
+		String highway = road.getHighway();
+		if (highway == null) {
+			highway = road.getValue("highway");
+		}
+		return highway;
 	}
 
 	private static String getRoadValue(RouteDataObject road, String tag) {

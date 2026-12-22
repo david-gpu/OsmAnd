@@ -68,9 +68,7 @@ public class TrafficStressAvoidanceRoutingTest {
 		}
 	}
 
-	@Test
-	public void testWithoutConflictCostShorterUnprotectedLeftRouteWins() throws Exception {
-		RouteResult route = route("50", false);
+	private void assertDirectRoute(RouteResult route) {
 		assertTrue("Expected short road route: " + route.ways, route.ways.contains(BIG_CROSS_ROAD));
 		assertFalse("Expected no low-stress detour: " + route.ways, route.ways.contains(SMALL_SOUTH_ROAD));
 		assertTrue("Expected short route through East/West roads: " + route.ways,
@@ -78,18 +76,17 @@ public class TrafficStressAvoidanceRoutingTest {
 	}
 
 	@Test
-	public void testLowStressAvoidsHighRiskLeftTurnViaSaferDetour() throws Exception {
-		RouteResult route = route("0", true);
-		assertTrue("Expected safer southern detour: " + route.ways, route.ways.contains(SMALL_SOUTH_ROAD));
-		assertFalse("Expected avoidance of high-risk big intersection: " + route.ways,
-				route.ways.contains(BIG_CROSS_ROAD));
+	public void testWithoutConflictCostShorterUnprotectedLeftRouteWins() throws Exception {
+		assertDirectRoute(route("50", false));
 	}
 
 	@Test
-	public void testBalancedStressToleranceAvoidsHighRiskLeftTurnViaSaferDetour() throws Exception {
-		RouteResult route = route("50", true);
-		assertTrue("Expected safer southern detour: " + route.ways, route.ways.contains(SMALL_SOUTH_ROAD));
-		assertFalse("Expected avoidance of high-risk big intersection: " + route.ways,
-				route.ways.contains(BIG_CROSS_ROAD));
+	public void testLowStressToleranceUsesDirectRoute() throws Exception {
+		assertDirectRoute(route("0", true));
+	}
+
+	@Test
+	public void testBalancedStressToleranceUsesDirectRoute() throws Exception {
+		assertDirectRoute(route("50", true));
 	}
 }

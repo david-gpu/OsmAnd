@@ -192,4 +192,23 @@ public class ConflictCostConfigurationTest {
 		assertTrue(config.isVulnerableUser());
 		assertTrue(config.isImplicitBicycleLane());
 	}
+
+	@Test
+	public void testHighwayCostMultipliers() {
+		ConflictCostConfiguration config = new ConflictCostConfiguration(30, 20, new HashSet<>());
+		assertEquals(1.0, config.getHighwayCostMultiplier(null), 1e-6);
+		assertEquals(1.0, config.getHighwayCostMultiplier("residential"), 1e-6);
+		assertEquals(1.0, config.getHighwayCostMultiplier("unclassified"), 1e-6);
+		assertEquals(1.5, config.getHighwayCostMultiplier("tertiary"), 1e-6);
+		assertEquals(1.5, config.getHighwayCostMultiplier("tertiary_link"), 1e-6);
+		assertEquals(2.0, config.getHighwayCostMultiplier("secondary"), 1e-6);
+		assertEquals(2.0, config.getHighwayCostMultiplier("secondary_link"), 1e-6);
+		assertEquals(2.5, config.getHighwayCostMultiplier("primary"), 1e-6);
+		assertEquals(2.5, config.getHighwayCostMultiplier("primary_link"), 1e-6);
+		assertEquals(3.0, config.getHighwayCostMultiplier("trunk"), 1e-6);
+		assertEquals(3.0, config.getHighwayCostMultiplier("trunk_link"), 1e-6);
+		assertEquals(3.0, config.getHighwayCostMultiplier("motorway"), 1e-6);
+		assertEquals(3.0, config.getHighwayCostMultiplier("motorway_link"), 1e-6);
+		assertEquals(2.5, config.getHighwayCostMultiplier(" PRIMARY "), 1e-6);
+	}
 }

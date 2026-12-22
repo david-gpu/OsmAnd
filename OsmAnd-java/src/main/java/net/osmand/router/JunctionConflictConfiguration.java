@@ -12,6 +12,7 @@ public class JunctionConflictConfiguration {
 	public static final double DEFAULT_PERMISSIVE_TURN_FACTOR = 0.75;
 	public static final double DEFAULT_ONCOMING_FACTOR = 1.0;
 	public static final double DEFAULT_TRAFFIC_STRESS_TOLERANCE = 50.0;
+	public static final double DEFAULT_HIGHWAY_COST_MULTIPLIER = 1.0;
 
 	private final double laneTimeSeconds;
 	private final double laneChangeTimeSeconds;
@@ -194,5 +195,30 @@ public class JunctionConflictConfiguration {
 
 	public boolean isExempt(String highway) {
 		return isExemptHighway(highway);
+	}
+
+	public double getHighwayCostMultiplier(String highway) {
+		if (highway == null) {
+			return DEFAULT_HIGHWAY_COST_MULTIPLIER;
+		}
+		String normalized = highway.trim().toLowerCase(Locale.ROOT);
+		switch (normalized) {
+			case "motorway":
+			case "motorway_link":
+			case "trunk":
+			case "trunk_link":
+				return 3.0;
+			case "primary":
+			case "primary_link":
+				return 2.5;
+			case "secondary":
+			case "secondary_link":
+				return 2.0;
+			case "tertiary":
+			case "tertiary_link":
+				return 1.5;
+			default:
+				return DEFAULT_HIGHWAY_COST_MULTIPLIER;
+		}
 	}
 }

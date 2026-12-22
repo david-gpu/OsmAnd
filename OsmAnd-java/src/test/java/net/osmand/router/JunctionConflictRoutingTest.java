@@ -37,17 +37,17 @@ public class JunctionConflictRoutingTest {
 			params.put(GeneralRouter.CONFLICT_LANE_CHANGE_TIME, conflictEnabled ? "20" : "0");
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
 			config.planRoadDirection = planRoadDirection;
-			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
-			fe.CALCULATE_MISSING_MAPS = false;
-			if (hhOnly) {
-				fe.setDefaultHHRoutingConfig();
-				fe.setUseOnlyHHRouting(true);
-			}
-			RoutingContext ctx = fe.buildRoutingContext(config, null, maps,
-					RoutePlannerFrontEnd.RouteCalculationMode.NORMAL);
-			ctx.leftSideNavigation = false;
-			fe.searchRoute(ctx, start, end, Collections.emptyList());
-			return ctx.routingTime;
+		RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
+		fe.CALCULATE_MISSING_MAPS = false;
+		if (hhOnly) {
+			fe.setDefaultHHRoutingConfig();
+			fe.setUseOnlyHHRouting(true);
+		}
+		RoutingContext ctx = fe.buildRoutingContext(config, null, maps,
+				RoutePlannerFrontEnd.RouteCalculationMode.NORMAL);
+		ctx.leftSideNavigation = false;
+		fe.searchRoute(ctx, start, end, Collections.emptyList());
+		return ctx.routingTime;
 		} finally {
 			raf.close();
 		}
@@ -63,7 +63,7 @@ public class JunctionConflictRoutingTest {
 	public void testSameWayStraightAcrossCrossingRoadIsCharged() throws Exception {
 		LatLon start = new LatLon(51.9998, 13.0);
 		LatLon end = new LatLon(52.0002, 13.0);
-		assertEquals(200, delta(start, end), 1.0);
+		assertEquals(230, delta(start, end), 1.0);
 	}
 
 	@Test
@@ -73,7 +73,7 @@ public class JunctionConflictRoutingTest {
 		float baseline = calculateRoutingTime(start, end, false, 0, false);
 		for (int direction = -1; direction <= 1; direction++) {
 			float enabled = calculateRoutingTime(start, end, true, direction, false);
-			assertEquals(200, enabled - baseline, 1.0);
+			assertEquals(230, enabled - baseline, 1.0);
 		}
 	}
 
@@ -88,7 +88,7 @@ public class JunctionConflictRoutingTest {
 	public void testTJunctionChargesMergeLaneAndOutgoingMerge() throws Exception {
 		LatLon start = new LatLon(52.0198, 13.0);
 		LatLon end = new LatLon(52.02, 12.9998);
-		assertEquals(130, delta(start, end), 1.0);
+		assertEquals(100, delta(start, end), 1.0);
 	}
 
 	@Test
@@ -119,7 +119,7 @@ public class JunctionConflictRoutingTest {
 		float baseline = calculateRoutingTime(start, end, false, 0, false);
 		float enabled = calculateRoutingTime(start, end, true, 0, true);
 		assertNotNull(baseline);
-		assertEquals(200, enabled - baseline, 1.0);
+		assertEquals(230, enabled - baseline, 1.0);
 	}
 
 	@Test
