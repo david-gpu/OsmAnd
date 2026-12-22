@@ -28,16 +28,24 @@ public class ConflictCostConfigurationTest {
 		GeneralRouter bicycle = builder.getRouter("bicycle");
 		assertNotNull(bicycle);
 
-		RoutingParameter tolerance = bicycle.getParameters().get(GeneralRouter.TRAFFIC_STRESS_TOLERANCE);
-		assertNotNull(tolerance);
-		assertEquals(RoutingParameterType.NUMERIC, tolerance.getType());
-		assertEquals(50, tolerance.getDefaultNumeric(), 1e-6);
-		assertNotNull(tolerance.getName());
-		assertNotNull(tolerance.getDescription());
-		assertNotNull(tolerance.getPossibleValues());
-		assertNotNull(tolerance.getPossibleValueDescriptions());
-		assertEquals(5, tolerance.getPossibleValues().length);
-		assertEquals(tolerance.getPossibleValues().length, tolerance.getPossibleValueDescriptions().length);
+		String[] optionIds = {
+				GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LOW_STRESS,
+				GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LEAN_LOW_STRESS,
+				GeneralRouter.TRAFFIC_STRESS_TOLERANCE_BALANCED,
+				GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LEAN_DIRECT,
+				GeneralRouter.TRAFFIC_STRESS_TOLERANCE_DIRECT
+		};
+		for (String optionId : optionIds) {
+			RoutingParameter option = bicycle.getParameters().get(optionId);
+			assertNotNull(optionId, option);
+			assertEquals(RoutingParameterType.BOOLEAN, option.getType());
+			assertEquals(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, option.getGroup());
+			assertNotNull(option.getName());
+			assertNotNull(option.getDescription());
+			assertEquals(GeneralRouter.TRAFFIC_STRESS_TOLERANCE_BALANCED.equals(optionId),
+					option.getDefaultBoolean());
+		}
+		assertNull(bicycle.getParameters().get(GeneralRouter.TRAFFIC_STRESS_TOLERANCE));
 		assertNull(bicycle.getParameters().get(GeneralRouter.CONFLICT_LANE_TIME));
 		assertNull(bicycle.getParameters().get(GeneralRouter.CONFLICT_LANE_CHANGE_TIME));
 
@@ -53,6 +61,7 @@ public class ConflictCostConfigurationTest {
 		assertNull(car.getParameters().get(GeneralRouter.CONFLICT_LANE_TIME));
 		assertNull(car.getParameters().get(GeneralRouter.CONFLICT_LANE_CHANGE_TIME));
 		assertNull(car.getParameters().get(GeneralRouter.TRAFFIC_STRESS_TOLERANCE));
+		assertNull(car.getParameters().get(GeneralRouter.TRAFFIC_STRESS_TOLERANCE_BALANCED));
 		assertTrue(car.getConflictExemptHighways().isEmpty());
 		assertFalse(car.getJunctionConflictConfiguration().isEnabled());
 	}
@@ -86,6 +95,23 @@ public class ConflictCostConfigurationTest {
 		ConflictCostConfiguration high = builder.build("bicycle", LIMITS, direct).router
 				.getConflictCostConfiguration();
 		assertEquals(0.5, high.getVulnerableDangerMultiplier(), 1e-6);
+
+		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LOW_STRESS, 0, 2.0);
+		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LEAN_LOW_STRESS, 25, 1.5);
+		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_BALANCED, 50, 1.0);
+		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LEAN_DIRECT, 75, 0.75);
+		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_DIRECT, 100, 0.5);
+	}
+
+	private void assertBooleanTolerance(RoutingConfiguration.Builder builder, String optionId,
+			double expectedTolerance, double expectedMultiplier) {
+		Map<String, String> params = new HashMap<>();
+		params.put(optionId, "true");
+		ConflictCostConfiguration config = builder.build("bicycle", LIMITS, params).router
+				.getConflictCostConfiguration();
+		assertTrue(config.isEnabled());
+		assertEquals(expectedTolerance, config.getTrafficStressTolerance(), 1e-6);
+		assertEquals(expectedMultiplier, config.getVulnerableDangerMultiplier(), 1e-6);
 	}
 
 	@Test

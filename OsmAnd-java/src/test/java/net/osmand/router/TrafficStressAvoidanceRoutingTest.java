@@ -78,17 +78,18 @@ public class TrafficStressAvoidanceRoutingTest {
 	}
 
 	@Test
-	public void testLowStressChoosesProtectedLeftTurnOverUnprotectedTJunctionCrossing() throws Exception {
+	public void testLowStressAvoidsHighRiskLeftTurnViaSaferDetour() throws Exception {
 		RouteResult route = route("0", true);
-		assertTrue("Expected direct protected left turn: " + route.ways, route.ways.contains(BIG_CROSS_ROAD));
-		assertFalse("Expected no southern detour: " + route.ways, route.ways.contains(SMALL_SOUTH_ROAD));
+		assertTrue("Expected safer southern detour: " + route.ways, route.ways.contains(SMALL_SOUTH_ROAD));
+		assertFalse("Expected avoidance of high-risk big intersection: " + route.ways,
+				route.ways.contains(BIG_CROSS_ROAD));
 	}
 
 	@Test
-	public void testBalancedStressToleranceChoosesProtectedLeftTurnOverUnprotectedTJunctionCrossing()
-			throws Exception {
+	public void testBalancedStressToleranceAvoidsHighRiskLeftTurnViaSaferDetour() throws Exception {
 		RouteResult route = route("50", true);
-		assertTrue("Expected direct protected left turn: " + route.ways, route.ways.contains(BIG_CROSS_ROAD));
-		assertFalse("Expected no southern detour: " + route.ways, route.ways.contains(SMALL_SOUTH_ROAD));
+		assertTrue("Expected safer southern detour: " + route.ways, route.ways.contains(SMALL_SOUTH_ROAD));
+		assertFalse("Expected avoidance of high-risk big intersection: " + route.ways,
+				route.ways.contains(BIG_CROSS_ROAD));
 	}
 }

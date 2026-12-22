@@ -514,7 +514,8 @@ public class RoutingOptionsHelper {
 
 	private static void updateRoutingParameterIcons(LocalRoutingParameter rp) {
 		if (rp instanceof LocalRoutingParameterGroup group) {
-			if (DRIVING_STYLE.equals(group.getGroupName())) {
+			if (DRIVING_STYLE.equals(group.getGroupName())
+					|| TRAFFIC_STRESS_TOLERANCE.equals(group.getGroupName())) {
 				rp.activeIconId = R.drawable.ic_action_bicycle_dark;
 				rp.disabledIconId = R.drawable.ic_action_bicycle_dark;
 			}

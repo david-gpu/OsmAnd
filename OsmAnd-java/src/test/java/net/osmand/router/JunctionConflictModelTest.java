@@ -418,7 +418,9 @@ public class JunctionConflictModelTest {
 		MovementCost straight = model.calculateMovementCost(node, south, north);
 		assertEquals(2, straight.getApproachLaneChanges());
 		assertEquals(1, straight.getOutgoingLaneChanges());
-		assertEquals(0, model.calculateMovementCost(node, south, east).getApproachLaneChanges());
+		MovementCost outer = model.calculateMovementCost(node, south, east);
+		assertEquals(1, outer.getApproachLaneChanges());
+		assertEquals(0, outer.getOutgoingLaneChanges());
 		MovementCost inner = model.calculateMovementCost(node, south, west);
 		assertEquals(3, inner.getApproachLaneChanges());
 		assertEquals(2, inner.getOutgoingLaneChanges());
@@ -464,7 +466,9 @@ public class JunctionConflictModelTest {
 		JunctionConflictModel model = vulnerableModel(50);
 
 		assertEquals(2, model.calculateMovementCost(node, south, north).getApproachLaneChanges());
-		assertEquals(0, model.calculateMovementCost(node, south, west).getApproachLaneChanges());
+		MovementCost outer = model.calculateMovementCost(node, south, west);
+		assertEquals(1, outer.getApproachLaneChanges());
+		assertEquals(1, outer.getConflictLanes());
 		MovementCost inner = model.calculateMovementCost(node, south, east);
 		assertEquals(3, inner.getApproachLaneChanges());
 		assertEquals(2, inner.getOutgoingLaneChanges());
@@ -498,9 +502,11 @@ public class JunctionConflictModelTest {
 
 		MovementCost outer = model.calculateMovementCost(unprotected, south, east);
 		assertEquals(MovementType.OUTER_TURN, outer.getMovementType());
-		assertEquals(0, outer.getConflictLanes());
-		assertEquals(0, outer.getLaneChanges());
-		assertEquals(0, outer.getTotalSeconds(), DELTA);
+		assertEquals(1, outer.getConflictLanes());
+		assertEquals(1, outer.getApproachLaneChanges());
+		assertEquals(0, outer.getOutgoingLaneChanges());
+		assertEquals(1, outer.getLaneChanges());
+		assertEquals(50, outer.getTotalSeconds(), DELTA);
 
 		MovementCost uTurn = model.calculateMovementCost(unprotected, south, south);
 		assertEquals(MovementType.UTURN, uTurn.getMovementType());
@@ -524,12 +530,98 @@ public class JunctionConflictModelTest {
 
 		MovementCost outerProtected = model.calculateMovementCost(protectedNode, southProtected, east);
 		assertEquals(0, outerProtected.getConflictLanes());
-		assertEquals(0, outerProtected.getLaneChanges());
+		assertEquals(1, outerProtected.getApproachLaneChanges());
+		assertEquals(0, outerProtected.getOutgoingLaneChanges());
+		assertEquals(1, outerProtected.getLaneChanges());
+		assertEquals(20, outerProtected.getTotalSeconds(), DELTA);
 
 		MovementCost uTurnProtected = model.calculateMovementCost(protectedNode, southProtected, southProtected);
 		assertEquals(2, uTurnProtected.getConflictLanes());
 		assertEquals(5, uTurnProtected.getLaneChanges());
 		assertEquals(160, uTurnProtected.getTotalSeconds(), DELTA);
+	}
+
+	@Test
+	public void testOuterTurnConflictCountsOnePerMotorInnerLeg() {
+		Leg north = standardLeg(NORTH);
+		Leg east = standardLeg(EAST);
+		Leg south = standardLeg(SOUTH);
+		Leg west = standardLeg(WEST);
+		Leg westSplit = standardLeg(WEST);
+		JunctionConflictModel model = vulnerableModel(50);
+		NodeContext node = node(false, north, east, south, west, westSplit);
+
+		MovementCost outer = model.calculateMovementCost(node, south, east);
+		assertEquals(MovementType.OUTER_TURN, outer.getMovementType());
+		assertEquals(2, outer.getConflictLanes());
+		assertEquals(1, outer.getApproachLaneChanges());
+		assertEquals(0, outer.getOutgoingLaneChanges());
+		assertEquals(80, outer.getTotalSeconds(), DELTA);
+
+		Leg southProtected = standardLegProtected(SOUTH);
+		NodeContext protectedNode = node(false, north, east, southProtected, west, westSplit);
+		MovementCost protectedOuter = model.calculateMovementCost(protectedNode, southProtected, east);
+		assertEquals(0, protectedOuter.getConflictLanes());
+		assertEquals(1, protectedOuter.getApproachLaneChanges());
+		assertEquals(20, protectedOuter.getTotalSeconds(), DELTA);
+	}
+
+	@Test
+	public void testOuterTurnIgnoresNonMotorInnerLeg() {
+		Leg north = standardLeg(NORTH);
+		Leg east = standardLeg(EAST);
+		Leg south = standardLeg(SOUTH);
+		Leg west = nonMotorLeg(WEST, 3, 3, false);
+		JunctionConflictModel model = vulnerableModel(50);
+		NodeContext node = node(false, north, east, south, west);
+
+		MovementCost outer = model.calculateMovementCost(node, south, east);
+		assertEquals(MovementType.OUTER_TURN, outer.getMovementType());
+		assertEquals(0, outer.getConflictLanes());
+		assertEquals(1, outer.getApproachLaneChanges());
+		assertEquals(0, outer.getOutgoingLaneChanges());
+		assertEquals(20, outer.getTotalSeconds(), DELTA);
+	}
+
+	@Test
+	public void testOuterTurnIntoNonMotorDestinationHasNoConflict() {
+		Leg north = standardLeg(NORTH);
+		Leg east = nonMotorLeg(EAST, 3, 3, false);
+		Leg south = standardLeg(SOUTH);
+		Leg west = standardLeg(WEST);
+		JunctionConflictModel model = vulnerableModel(50);
+		NodeContext node = node(false, north, east, south, west);
+
+		MovementCost outer = model.calculateMovementCost(node, south, east);
+		assertEquals(MovementType.OUTER_TURN, outer.getMovementType());
+		assertEquals(0, outer.getConflictLanes());
+		assertEquals(1, outer.getApproachLaneChanges());
+		assertEquals(0, outer.getOutgoingLaneChanges());
+		assertEquals(20, outer.getTotalSeconds(), DELTA);
+	}
+
+	@Test
+	public void testOuterTurnWithNonMotorIncomingHasNoMerge() {
+		Leg north = standardLeg(NORTH);
+		Leg east = standardLeg(EAST);
+		Leg south = nonMotorLeg(SOUTH, 3, 3, false);
+		Leg west = standardLeg(WEST);
+		JunctionConflictModel model = vulnerableModel(50);
+		NodeContext node = node(false, north, east, south, west);
+
+		MovementCost outer = model.calculateMovementCost(node, south, east);
+		assertEquals(MovementType.OUTER_TURN, outer.getMovementType());
+		assertEquals(1, outer.getConflictLanes());
+		assertEquals(0, outer.getApproachLaneChanges());
+		assertEquals(0, outer.getOutgoingLaneChanges());
+		assertEquals(30, outer.getTotalSeconds(), DELTA);
+
+		Leg southProtected = nonMotorLeg(SOUTH, 3, 3, true);
+		NodeContext protectedNode = node(false, north, east, southProtected, west);
+		MovementCost protectedOuter = model.calculateMovementCost(protectedNode, southProtected, east);
+		assertEquals(0, protectedOuter.getConflictLanes());
+		assertEquals(0, protectedOuter.getApproachLaneChanges());
+		assertEquals(0, protectedOuter.getTotalSeconds(), DELTA);
 	}
 
 	@Test

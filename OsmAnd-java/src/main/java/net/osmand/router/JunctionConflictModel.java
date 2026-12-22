@@ -509,9 +509,30 @@ public class JunctionConflictModel {
 
 	private static int conflictCount(Map<RelDir, List<Leg>> sectors, boolean leftSide,
 			Map<Leg, List<Lane>> laneCache, MovementType movementType, boolean protectedApproach) {
+		if (movementType == MovementType.OUTER_TURN) {
+			return protectedApproach ? 0 : outerTurnConflictCount(sectors);
+		}
 		int count = 0;
 		for (MovementQuery query : getConflictQueries(movementType, protectedApproach)) {
 			count += countLanesForQuery(sectors, leftSide, laneCache, query);
+		}
+		return count;
+	}
+
+	private static int outerTurnConflictCount(Map<RelDir, List<Leg>> sectors) {
+		List<Leg> dest = sectors.get(RelDir.OUTER);
+		if (dest == null || !hasMotorDestination(dest)) {
+			return 0;
+		}
+		List<Leg> source = sectors.get(RelDir.INNER);
+		if (source == null) {
+			return 0;
+		}
+		int count = 0;
+		for (Leg leg : source) {
+			if (leg.isMotor() && leg.getIncomingLanes() > 0) {
+				count++;
+			}
 		}
 		return count;
 	}
@@ -648,7 +669,8 @@ public class JunctionConflictModel {
 	private static int[] movementMergeCounts(Leg incoming, Leg outgoing, MovementType movementType,
 			boolean leftSide, Map<Leg, List<Lane>> laneCache) {
 		if (movementType == MovementType.OUTER_TURN) {
-			return new int[] { 0, 0, 0 };
+			int incomingMerges = getMotorLanes(incoming, leftSide, laneCache).isEmpty() ? 0 : 1;
+			return new int[] { incomingMerges, 0, incomingMerges };
 		}
 		int incomingMerges = 0;
 		List<Lane> incomingLanes = getMotorLanes(incoming, leftSide, laneCache);

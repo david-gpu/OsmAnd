@@ -1,5 +1,6 @@
 package net.osmand.plus.routepreparationmenu.data;
 
+import static net.osmand.router.GeneralRouter.TRAFFIC_STRESS_TOLERANCE;
 import static net.osmand.router.GeneralRouter.USE_HEIGHT_OBSTACLES;
 
 import androidx.annotation.NonNull;
@@ -15,7 +16,8 @@ import java.util.List;
 public enum PermanentAppModeOptions {
 
 	CAR(MuteSoundRoutingParameter.KEY, AvoidRoadsRoutingParameter.KEY),
-	BICYCLE(MuteSoundRoutingParameter.KEY, RoutingOptionsHelper.DRIVING_STYLE, USE_HEIGHT_OBSTACLES),
+	BICYCLE(MuteSoundRoutingParameter.KEY, RoutingOptionsHelper.DRIVING_STYLE, TRAFFIC_STRESS_TOLERANCE,
+			USE_HEIGHT_OBSTACLES),
 	PEDESTRIAN(MuteSoundRoutingParameter.KEY, USE_HEIGHT_OBSTACLES),
 	PUBLIC_TRANSPORT(MuteSoundRoutingParameter.KEY, AvoidPTTypesRoutingParameter.KEY),
 	BOAT(MuteSoundRoutingParameter.KEY),

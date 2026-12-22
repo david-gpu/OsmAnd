@@ -11,6 +11,18 @@
 	Strings for OsmAnd core
 	Thx - Hardy
 -->
+	<string name="routing_attr_traffic_stress_tolerance_name">Traffic stress</string>
+	<string name="routing_attr_traffic_stress_tolerance_description">How much traffic stress to accept at junctions and crossings</string>
+	<string name="routing_attr_traffic_stress_tolerance_low_stress_name">Low-stress</string>
+	<string name="routing_attr_traffic_stress_tolerance_low_stress_description">Prefer the lowest-traffic-stress route, even with longer detours</string>
+	<string name="routing_attr_traffic_stress_tolerance_lean_low_stress_name">Lean low-stress</string>
+	<string name="routing_attr_traffic_stress_tolerance_lean_low_stress_description">Prefer lower-traffic-stress routes with some directness trade-off</string>
+	<string name="routing_attr_traffic_stress_tolerance_balanced_name">Balanced</string>
+	<string name="routing_attr_traffic_stress_tolerance_balanced_description">Balance traffic stress and route directness</string>
+	<string name="routing_attr_traffic_stress_tolerance_lean_direct_name">Lean direct</string>
+	<string name="routing_attr_traffic_stress_tolerance_lean_direct_description">Prefer direct routes with some traffic-stress trade-off</string>
+	<string name="routing_attr_traffic_stress_tolerance_direct_name">Direct</string>
+	<string name="routing_attr_traffic_stress_tolerance_direct_description">Prefer the most direct route, accepting more traffic stress</string>
 	<string name="delete_cache">Delete cache</string>
 	<string name="delete_weather_cache_warning">This will also delete any offline forecasts from %1$s.</string>
 	<string name="media_export_to_gpx">Export to GPX</string>

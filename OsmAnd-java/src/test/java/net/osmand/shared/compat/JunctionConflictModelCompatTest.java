@@ -185,7 +185,18 @@ public class JunctionConflictModelCompatTest {
 				vulnerableSpec(WEST, 3, 3, true, false, false));
 		assertSameVulnerableCostWithTurnLanes("standard 3-lane protected straight", false, turnLanes, specs, 2, 0);
 		assertSameVulnerableCostWithTurnLanes("standard 3-lane protected inner", false, turnLanes, specs, 2, 3);
+		assertSameVulnerableCostWithTurnLanes("standard 3-lane protected outer", false, turnLanes, specs, 2, 1);
 		assertSameVulnerableCostWithTurnLanes("standard 3-lane left-hand straight", true, turnLanes, specs, 2, 0);
+
+		List<double[]> unprotectedSpecs = Arrays.asList(
+				vulnerableSpec(NORTH, 3, 3, true, false, false),
+				vulnerableSpec(EAST, 3, 3, true, false, false),
+				vulnerableSpec(SOUTH, 3, 3, true, false, false),
+				vulnerableSpec(WEST, 3, 3, true, false, false));
+		assertSameVulnerableCostWithTurnLanes("standard 3-lane unprotected outer", false, turnLanes,
+				unprotectedSpecs, 2, 1);
+		assertSameVulnerableCostWithTurnLanes("standard 3-lane left-hand unprotected outer", true, turnLanes,
+				unprotectedSpecs, 2, 3);
 	}
 
 	@Test

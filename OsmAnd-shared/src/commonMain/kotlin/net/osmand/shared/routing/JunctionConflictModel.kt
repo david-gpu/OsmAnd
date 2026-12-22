@@ -498,11 +498,23 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		sectors: Map<RelDir, MutableList<Leg>>, leftSide: Boolean,
 		laneCache: MutableMap<Leg, List<Lane>>, movementType: MovementType, protectedApproach: Boolean
 	): Int {
+		if (movementType == MovementType.OUTER_TURN) {
+			return if (protectedApproach) 0 else outerTurnConflictCount(sectors)
+		}
 		var count = 0
 		for (query in getConflictQueries(movementType, protectedApproach)) {
 			count += countLanesForQuery(sectors, leftSide, laneCache, query)
 		}
 		return count
+	}
+
+	private fun outerTurnConflictCount(sectors: Map<RelDir, MutableList<Leg>>): Int {
+		val dest = sectors[RelDir.OUTER]
+		if (dest == null || !hasMotorDestination(dest)) {
+			return 0
+		}
+		val source = sectors[RelDir.INNER] ?: return 0
+		return source.count { it.motor && it.incomingLanes > 0 }
 	}
 
 	private fun countLanesForQuery(
@@ -633,7 +645,8 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		laneCache: MutableMap<Leg, List<Lane>>
 	): IntArray {
 		if (movementType == MovementType.OUTER_TURN) {
-			return intArrayOf(0, 0, 0)
+			val incomingMerges = if (getMotorLanes(incoming, leftSide, laneCache).isEmpty()) 0 else 1
+			return intArrayOf(incomingMerges, 0, incomingMerges)
 		}
 		var incomingMerges = 0
 		val incomingLanes = getMotorLanes(incoming, leftSide, laneCache)

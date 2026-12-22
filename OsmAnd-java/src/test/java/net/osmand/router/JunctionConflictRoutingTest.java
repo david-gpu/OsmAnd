@@ -12,6 +12,8 @@ import java.util.Map;
 import org.junit.Test;
 
 import net.osmand.binary.BinaryMapIndexReader;
+import net.osmand.binary.BinaryMapRouteReaderAdapter.RouteRegion;
+import net.osmand.binary.RouteDataObject;
 import net.osmand.data.LatLon;
 import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
 import net.osmand.shared.data.KLatLon;
@@ -118,6 +120,26 @@ public class JunctionConflictRoutingTest {
 		float enabled = calculateRoutingTime(start, end, true, 0, true);
 		assertNotNull(baseline);
 		assertEquals(200, enabled - baseline, 1.0);
+	}
+
+	@Test
+	public void testVulnerableTurnMomentumPenaltyStillApplied() {
+		GeneralRouter bicycle = RoutingConfiguration.getDefault().getRouter("bicycle");
+		assertNotNull(bicycle);
+		RouteRegion region = new RouteRegion();
+		RouteDataObject northbound = new RouteDataObject(region);
+		northbound.types = new int[0];
+		northbound.pointsX = new int[] { 0, 0 };
+		northbound.pointsY = new int[] { 0, 1000 };
+		RouteDataObject eastbound = new RouteDataObject(region);
+		eastbound.types = new int[0];
+		eastbound.pointsX = new int[] { 0, 1000 };
+		eastbound.pointsY = new int[] { 0, 0 };
+		BinaryRoutePlanner.RouteSegment prev = new BinaryRoutePlanner.RouteSegment(northbound, 0, 1);
+		BinaryRoutePlanner.RouteSegment straight = new BinaryRoutePlanner.RouteSegment(northbound, 0, 1);
+		BinaryRoutePlanner.RouteSegment turn = new BinaryRoutePlanner.RouteSegment(eastbound, 0, 1);
+		assertEquals(0, bicycle.calculateTurnTime(straight, prev), 1e-6);
+		assertEquals(6, bicycle.calculateTurnTime(turn, prev), 1e-6);
 	}
 
 	@Test
