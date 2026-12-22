@@ -61,7 +61,7 @@ public class JunctionConflictRoutingTest {
 	public void testSameWayStraightAcrossCrossingRoadIsCharged() throws Exception {
 		LatLon start = new LatLon(51.9998, 13.0);
 		LatLon end = new LatLon(52.0002, 13.0);
-		assertEquals(120, delta(start, end), 1.0);
+		assertEquals(200, delta(start, end), 1.0);
 	}
 
 	@Test
@@ -71,7 +71,7 @@ public class JunctionConflictRoutingTest {
 		float baseline = calculateRoutingTime(start, end, false, 0, false);
 		for (int direction = -1; direction <= 1; direction++) {
 			float enabled = calculateRoutingTime(start, end, true, direction, false);
-			assertEquals(120, enabled - baseline, 1.0);
+			assertEquals(200, enabled - baseline, 1.0);
 		}
 	}
 
@@ -79,21 +79,21 @@ public class JunctionConflictRoutingTest {
 	public void testTrafficSignalDiscountsStraightMovementButKeepsPermissiveRisk() throws Exception {
 		LatLon start = new LatLon(52.0098, 13.0);
 		LatLon end = new LatLon(52.0102, 13.0);
-		assertEquals(22.5, delta(start, end), 1.0);
+		assertEquals(80, delta(start, end), 1.0);
 	}
 
 	@Test
-	public void testTJunctionChargesMergeLaneAndImplicitBicycleLaneMerges() throws Exception {
+	public void testTJunctionChargesMergeLaneAndOutgoingMerge() throws Exception {
 		LatLon start = new LatLon(52.0198, 13.0);
 		LatLon end = new LatLon(52.02, 12.9998);
-		assertEquals(90, delta(start, end), 1.0);
+		assertEquals(130, delta(start, end), 1.0);
 	}
 
 	@Test
-	public void testCrossingFootwayDoesNotContributeMotorConflictLanes() throws Exception {
+	public void testCrossingFootwayChargesOnlyStraightMerge() throws Exception {
 		LatLon start = new LatLon(52.0298, 13.0);
 		LatLon end = new LatLon(52.0302, 13.0);
-		assertEquals(0, delta(start, end), 0.5);
+		assertEquals(20, delta(start, end), 0.5);
 	}
 
 	@Test
@@ -117,7 +117,7 @@ public class JunctionConflictRoutingTest {
 		float baseline = calculateRoutingTime(start, end, false, 0, false);
 		float enabled = calculateRoutingTime(start, end, true, 0, true);
 		assertNotNull(baseline);
-		assertEquals(120, enabled - baseline, 1.0);
+		assertEquals(200, enabled - baseline, 1.0);
 	}
 
 	@Test

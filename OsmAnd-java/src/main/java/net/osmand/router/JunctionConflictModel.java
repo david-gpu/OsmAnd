@@ -7,8 +7,13 @@ import net.osmand.util.MapUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 public class JunctionConflictModel {
 
@@ -17,6 +22,72 @@ public class JunctionConflictModel {
 	private static final double HALF_PI = Math.PI / 2.0;
 	private static final double HALF_PI_LIMIT = HALF_PI - 1e-7;
 	private static final double ANGLE_EPS = 1e-9;
+
+	private enum RelDir {
+		FRONT,
+		INNER,
+		OUTER,
+		BACK
+	}
+
+	private enum Turn {
+		LEFT,
+		STRAIGHT,
+		RIGHT,
+		UTURN
+	}
+
+	private static final class MovementQuery {
+		private final RelDir source;
+		private final Turn turn;
+		private final RelDir dest;
+
+		private MovementQuery(RelDir source, Turn turn, RelDir dest) {
+			this.source = source;
+			this.turn = turn;
+			this.dest = dest;
+		}
+	}
+
+	private static final class Lane {
+		private final int index;
+		private final Set<Turn> turns;
+
+		private Lane(int index, Set<Turn> turns) {
+			this.index = index;
+			this.turns = turns;
+		}
+	}
+
+	private static final MovementQuery[] QUERIES_STRAIGHT_PROTECTED = {
+			new MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
+			new MovementQuery(RelDir.OUTER, Turn.RIGHT, RelDir.FRONT)
+	};
+
+	private static final MovementQuery[] QUERIES_STRAIGHT_UNPROTECTED = {
+			new MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER),
+			new MovementQuery(RelDir.OUTER, Turn.STRAIGHT, RelDir.INNER),
+			new MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
+			new MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
+	};
+
+	private static final MovementQuery[] QUERIES_INNER_PROTECTED = {
+			new MovementQuery(RelDir.INNER, Turn.LEFT, RelDir.FRONT)
+	};
+
+	private static final MovementQuery[] QUERIES_INNER_UNPROTECTED = {
+			new MovementQuery(RelDir.FRONT, Turn.STRAIGHT, RelDir.BACK),
+			new MovementQuery(RelDir.INNER, Turn.LEFT, RelDir.FRONT),
+			new MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER),
+			new MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
+	};
+
+	private static final MovementQuery[] QUERIES_OUTER = new MovementQuery[0];
+
+	private static final MovementQuery[] QUERIES_UTURN = {
+			new MovementQuery(RelDir.FRONT, Turn.STRAIGHT, RelDir.BACK),
+			new MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
+	};
 
 	public enum MovementType {
 		STRAIGHT,
@@ -346,8 +417,7 @@ public class JunctionConflictModel {
 		Leg aheadLeg = findAheadLeg(node, aheadDirection);
 		Leg mergeLeg = findMergeLeg(node, outgoingDirection, outgoing);
 		if (configuration.isVulnerableUser()) {
-			return calculateVulnerableMovementCost(node, incoming, outgoing, movementType, aheadDirection,
-					deflection, aheadLeg, mergeLeg);
+			return calculateVulnerableQueryCost(node, incoming, outgoing, movementType);
 		}
 		return calculateLegacyMovementCost(node, incoming, outgoing, movementType, aheadDirection, deflection,
 				aheadLeg, mergeLeg);
@@ -378,59 +448,278 @@ public class JunctionConflictModel {
 				conflictSeconds, laneChangeSeconds, totalSeconds);
 	}
 
-	private MovementCost calculateVulnerableMovementCost(NodeContext node, Leg incoming, Leg outgoing,
-			MovementType movementType, double aheadDirection, double deflection, Leg aheadLeg, Leg mergeLeg) {
+	private MovementCost calculateVulnerableQueryCost(NodeContext node, Leg incoming, Leg outgoing,
+			MovementType movementType) {
 		boolean leftSide = node.isLeftSideNavigation();
-		boolean motorIncoming = incoming.isMotor();
-		boolean motorOutgoing = outgoing.isMotor();
-		boolean nodeSignalized = hasAnySignal(node);
-		boolean nodeVehicleSignal = hasVehicleSignal(node);
-		boolean nodeCrossingSignal = hasCrossingSignal(node);
-		boolean crossingProtected = incoming.isCrossingSignal() || nodeCrossingSignal;
-		double permissiveFactor = configuration.getPermissiveTurnFactor();
-		double effectiveConflictLanes;
-		int rawConflictLanes;
-		int approachChanges = calculateApproachLaneChanges(incoming, movementType, leftSide);
-		int outgoingChanges = calculateOutgoingLaneChanges(outgoing, movementType);
-
-		if (!motorIncoming && !motorOutgoing) {
-			int crossedLanes = calculateNonMotorCrossedLanes(node, incoming, outgoing, movementType,
-					aheadDirection, deflection, aheadLeg, mergeLeg);
-			double crossingFactor = crossingProtected ? configuration.getSignalizedCrossingFactor() : 1.0;
-			double permissiveLanes = nodeSignalized && crossedLanes > 0 ? 1.0 : 0.0;
-			effectiveConflictLanes = crossedLanes * crossingFactor + permissiveLanes * permissiveFactor;
-			rawConflictLanes = crossedLanes + (permissiveLanes > 0 ? 1 : 0);
-		} else if (!motorIncoming) {
-			int mergeLanes = getTargetDirectionalLanes(outgoing);
-			double mergeFactor = nodeSignalized ? configuration.getMergeLaneFactor() : 1.0;
-			double permissiveLanes = nodeSignalized ? 1.0 : 0.0;
-			effectiveConflictLanes = mergeLanes * mergeFactor + permissiveLanes * permissiveFactor;
-			rawConflictLanes = mergeLanes + (permissiveLanes > 0 ? 1 : 0);
-		} else {
-			int baseConflictLanes = calculateBaseMotorConflictLanes(node, incoming, outgoing, movementType,
-					aheadDirection, deflection, aheadLeg, mergeLeg, incoming.isVehicleSignal());
-			double permissiveLanes = 0.0;
-			if (nodeSignalized) {
-				if (motorOutgoing) {
-					if (nodeVehicleSignal || incoming.isVehicleSignal()) {
-						permissiveLanes = 1.0;
-					}
-				} else if (nodeVehicleSignal || incoming.isVehicleSignal() || nodeCrossingSignal) {
-					permissiveLanes = 1.0;
-				}
-			}
-			effectiveConflictLanes = baseConflictLanes * configuration.getOncomingFactor()
-					+ permissiveLanes * permissiveFactor;
-			rawConflictLanes = baseConflictLanes + (permissiveLanes > 0 ? 1 : 0);
-		}
-
-		int laneChanges = approachChanges + outgoingChanges;
+		Map<RelDir, List<Leg>> sectors = buildSectors(node, incoming);
+		Map<Leg, List<Lane>> laneCache = new IdentityHashMap<>();
+		int conflictLanes = conflictCount(sectors, leftSide, laneCache, movementType,
+				incoming.isProtectedApproach());
+		int[] mergeCounts = movementMergeCounts(incoming, outgoing, movementType, leftSide, laneCache);
+		int approachChanges = mergeCounts[0];
+		int outgoingChanges = mergeCounts[1];
+		int laneChanges = mergeCounts[2];
 		double multiplier = configuration.getVulnerableDangerMultiplier();
-		double conflictSeconds = effectiveConflictLanes * configuration.getLaneTimeSeconds() * multiplier;
+		double conflictSeconds = conflictLanes * configuration.getLaneTimeSeconds() * multiplier;
 		double laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds() * multiplier;
 		double totalSeconds = conflictSeconds + laneChangeSeconds;
-		return new MovementCost(movementType, rawConflictLanes, approachChanges, outgoingChanges,
-				effectiveConflictLanes, conflictSeconds, laneChangeSeconds, totalSeconds);
+		return new MovementCost(movementType, conflictLanes, approachChanges, outgoingChanges,
+				conflictLanes, conflictSeconds, laneChangeSeconds, totalSeconds);
+	}
+
+	private static MovementQuery[] getConflictQueries(MovementType movementType, boolean protectedApproach) {
+		switch (movementType) {
+			case STRAIGHT:
+				return protectedApproach ? QUERIES_STRAIGHT_PROTECTED : QUERIES_STRAIGHT_UNPROTECTED;
+			case INNER_TURN:
+				return protectedApproach ? QUERIES_INNER_PROTECTED : QUERIES_INNER_UNPROTECTED;
+			case UTURN:
+				return QUERIES_UTURN;
+			case OUTER_TURN:
+			default:
+				return QUERIES_OUTER;
+		}
+	}
+
+	private static Map<RelDir, List<Leg>> buildSectors(NodeContext node, Leg incoming) {
+		Map<RelDir, List<Leg>> sectors = new EnumMap<>(RelDir.class);
+		for (RelDir dir : RelDir.values()) {
+			sectors.put(dir, new ArrayList<Leg>());
+		}
+		double aheadDirection = MapUtils.alignAngleDifference(incoming.getBearing() + Math.PI);
+		for (Leg leg : node.getLegs()) {
+			double deflection = MapUtils.alignAngleDifference(leg.getBearing() - aheadDirection);
+			RelDir dir = classifyRelDir(deflection, node.isLeftSideNavigation());
+			sectors.get(dir).add(leg);
+		}
+		return sectors;
+	}
+
+	private static RelDir classifyRelDir(double deflection, boolean leftSideNavigation) {
+		double abs = Math.abs(deflection);
+		if (abs <= STRAIGHT_ANGLE + ANGLE_EPS) {
+			return RelDir.FRONT;
+		}
+		if (abs >= UTURN_ANGLE - ANGLE_EPS) {
+			return RelDir.BACK;
+		}
+		boolean inner = leftSideNavigation ? deflection > 0 : deflection < 0;
+		return inner ? RelDir.INNER : RelDir.OUTER;
+	}
+
+	private static int conflictCount(Map<RelDir, List<Leg>> sectors, boolean leftSide,
+			Map<Leg, List<Lane>> laneCache, MovementType movementType, boolean protectedApproach) {
+		int count = 0;
+		for (MovementQuery query : getConflictQueries(movementType, protectedApproach)) {
+			count += countLanesForQuery(sectors, leftSide, laneCache, query);
+		}
+		return count;
+	}
+
+	private static int countLanesForQuery(Map<RelDir, List<Leg>> sectors, boolean leftSide,
+			Map<Leg, List<Lane>> laneCache, MovementQuery query) {
+		List<Leg> source = sectors.get(query.source);
+		List<Leg> dest = sectors.get(query.dest);
+		if (source == null || dest == null || source.isEmpty() || !hasMotorDestination(dest)) {
+			return 0;
+		}
+		Turn turn = leftSide ? mirrorTurn(query.turn) : query.turn;
+		int count = 0;
+		for (Leg leg : source) {
+			for (Lane lane : getMotorLanes(leg, leftSide, laneCache)) {
+				if (lane.turns.contains(turn)) {
+					count++;
+				}
+			}
+		}
+		return count;
+	}
+
+	private static boolean hasMotorDestination(List<Leg> legs) {
+		for (Leg leg : legs) {
+			if (leg.isMotor() && leg.getOutgoingLanes() > 0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Turn mirrorTurn(Turn turn) {
+		if (turn == Turn.LEFT) {
+			return Turn.RIGHT;
+		}
+		if (turn == Turn.RIGHT) {
+			return Turn.LEFT;
+		}
+		return turn;
+	}
+
+	private static List<Lane> getMotorLanes(Leg leg, boolean leftSide, Map<Leg, List<Lane>> laneCache) {
+		List<Lane> cached = laneCache.get(leg);
+		if (cached != null) {
+			return cached;
+		}
+		List<Lane> result;
+		if (!leg.isMotor() || leg.getIncomingLanes() <= 0) {
+			result = Collections.emptyList();
+		} else {
+			String turnLanes = leg.getIncomingTurnLanes();
+			if (turnLanes != null && !turnLanes.trim().isEmpty()) {
+				String[] tokens = turnLanes.split("\\|", -1);
+				int count = tokens.length;
+				List<Lane> lanes = new ArrayList<>(count);
+				for (int i = 0; i < count; i++) {
+					int tokenIndex = leftSide ? count - 1 - i : i;
+					Set<Turn> turns = parseTurnTokens(tokens[tokenIndex]);
+					if (turns.isEmpty()) {
+						turns.add(Turn.STRAIGHT);
+					}
+					lanes.add(new Lane(i, turns));
+				}
+				result = lanes;
+			} else {
+				int count = leg.getIncomingLanes();
+				List<Lane> lanes = new ArrayList<>(count);
+				for (int i = 0; i < count; i++) {
+					lanes.add(new Lane(i, defaultTurns(i, count, leftSide)));
+				}
+				result = lanes;
+			}
+		}
+		laneCache.put(leg, result);
+		return result;
+	}
+
+	private static Set<Turn> parseTurnTokens(String token) {
+		EnumSet<Turn> turns = EnumSet.noneOf(Turn.class);
+		if (token == null) {
+			return turns;
+		}
+		for (String raw : token.split(";")) {
+			String part = raw.trim().toLowerCase(Locale.ROOT);
+			if (part.isEmpty()) {
+				continue;
+			}
+			if (part.equals("none") || part.contains("through") || part.contains("straight")
+					|| part.equals("merge_to_left") || part.equals("merge_to_right")) {
+				turns.add(Turn.STRAIGHT);
+			} else if (isUTurnToken(part)) {
+				turns.add(Turn.UTURN);
+			} else if (part.contains("left")) {
+				turns.add(Turn.LEFT);
+			} else if (part.contains("right")) {
+				turns.add(Turn.RIGHT);
+			}
+		}
+		return turns;
+	}
+
+	private static boolean isUTurnToken(String part) {
+		return part.contains("reverse") || part.contains("uturn") || part.contains("u_turn")
+				|| part.contains("u-turn");
+	}
+
+	private static Set<Turn> defaultTurns(int index, int count, boolean leftSide) {
+		EnumSet<Turn> turns = EnumSet.noneOf(Turn.class);
+		Turn innerTurn = leftSide ? Turn.RIGHT : Turn.LEFT;
+		Turn outerTurn = leftSide ? Turn.LEFT : Turn.RIGHT;
+		if (count <= 1) {
+			turns.add(innerTurn);
+			turns.add(Turn.STRAIGHT);
+			turns.add(outerTurn);
+		} else if (count == 2) {
+			if (index == 0) {
+				turns.add(innerTurn);
+				turns.add(Turn.STRAIGHT);
+			} else {
+				turns.add(Turn.STRAIGHT);
+				turns.add(outerTurn);
+			}
+		} else if (index == 0) {
+			turns.add(innerTurn);
+		} else if (index == count - 1) {
+			turns.add(outerTurn);
+		} else {
+			turns.add(Turn.STRAIGHT);
+		}
+		return turns;
+	}
+
+	private static int[] movementMergeCounts(Leg incoming, Leg outgoing, MovementType movementType,
+			boolean leftSide, Map<Leg, List<Lane>> laneCache) {
+		if (movementType == MovementType.OUTER_TURN) {
+			return new int[] { 0, 0, 0 };
+		}
+		int incomingMerges = 0;
+		List<Lane> incomingLanes = getMotorLanes(incoming, leftSide, laneCache);
+		if (!incomingLanes.isEmpty()) {
+			int laneCount = incomingLanes.size();
+			int target;
+			if (movementType == MovementType.STRAIGHT) {
+				target = findLaneServing(incomingLanes, Turn.STRAIGHT, true);
+				if (target < 0) {
+					target = laneCount - 1;
+				}
+			} else {
+				Turn innerTurn = leftSide ? Turn.RIGHT : Turn.LEFT;
+				target = findLaneServing(incomingLanes, innerTurn, false);
+				if (target < 0) {
+					target = 0;
+				}
+			}
+			incomingMerges = laneCount - target;
+		}
+		int outgoingMerges = 0;
+		if (outgoing != null && outgoing.isMotor() && outgoing.getOutgoingLanes() > 0) {
+			int laneCount = outgoing.getOutgoingLanes();
+			int outermost = laneCount - 1;
+			int entry;
+			if (movementType == MovementType.STRAIGHT) {
+				entry = findDefaultLaneServing(laneCount, Turn.STRAIGHT, leftSide, true);
+				if (entry < 0) {
+					entry = outermost;
+				}
+			} else {
+				entry = 0;
+			}
+			outgoingMerges = outermost - entry;
+		}
+		return new int[] { incomingMerges, outgoingMerges, incomingMerges + outgoingMerges };
+	}
+
+	private static int findLaneServing(List<Lane> lanes, Turn turn, boolean preferOutermost) {
+		if (preferOutermost) {
+			for (int i = lanes.size() - 1; i >= 0; i--) {
+				if (lanes.get(i).turns.contains(turn)) {
+					return i;
+				}
+			}
+		} else {
+			for (int i = 0; i < lanes.size(); i++) {
+				if (lanes.get(i).turns.contains(turn)) {
+					return i;
+				}
+			}
+		}
+		return -1;
+	}
+
+	private static int findDefaultLaneServing(int count, Turn turn, boolean leftSide,
+			boolean preferOutermost) {
+		if (preferOutermost) {
+			for (int i = count - 1; i >= 0; i--) {
+				if (defaultTurns(i, count, leftSide).contains(turn)) {
+					return i;
+				}
+			}
+		} else {
+			for (int i = 0; i < count; i++) {
+				if (defaultTurns(i, count, leftSide).contains(turn)) {
+					return i;
+				}
+			}
+		}
+		return -1;
 	}
 
 	private static int calculateBaseMotorConflictLanes(NodeContext node, Leg incoming, Leg outgoing,
@@ -489,87 +778,6 @@ public class JunctionConflictModel {
 				break;
 		}
 		return conflictLanes;
-	}
-
-	private static int calculateNonMotorCrossedLanes(NodeContext node, Leg incoming, Leg outgoing,
-			MovementType movementType, double aheadDirection, double deflection, Leg aheadLeg, Leg mergeLeg) {
-		int crossed = 0;
-		switch (movementType) {
-			case STRAIGHT:
-				for (Leg leg : node.getLegs()) {
-					if (!leg.isMotor() || leg == incoming || leg == outgoing) {
-						continue;
-					}
-					double delta = Math.abs(MapUtils.alignAngleDifference(leg.getBearing() - aheadDirection));
-					if (delta >= STRAIGHT_ANGLE - ANGLE_EPS && delta <= UTURN_ANGLE + ANGLE_EPS) {
-						crossed += leg.getConflictIncomingLanes();
-					}
-				}
-				break;
-			case INNER_TURN:
-				List<Leg> sector = getInnerSectorLegs(node, aheadDirection, deflection, aheadLeg, incoming,
-						outgoing);
-				for (Leg leg : sector) {
-					if (leg.isMotor()) {
-						crossed += leg.getConflictIncomingLanes();
-					}
-				}
-				if (mergeLeg != null && !containsLeg(sector, mergeLeg) && mergeLeg != incoming
-						&& mergeLeg != outgoing && mergeLeg.isMotor()) {
-					crossed += mergeLeg.getConflictIncomingLanes();
-				}
-				break;
-			case OUTER_TURN:
-				if (mergeLeg != null && mergeLeg != incoming && mergeLeg != outgoing && mergeLeg.isMotor()) {
-					crossed += mergeLeg.getConflictIncomingLanes();
-				}
-				break;
-			case UTURN:
-				for (Leg leg : node.getLegs()) {
-					if (leg != incoming && leg.isMotor()) {
-						crossed += leg.getConflictIncomingLanes();
-					}
-				}
-				break;
-			default:
-				break;
-		}
-		return crossed;
-	}
-
-	private static int getTargetDirectionalLanes(Leg outgoing) {
-		int lanes = outgoing.getOutgoingLanes();
-		if (lanes > 0) {
-			return lanes;
-		}
-		return Math.max(1, outgoing.getIncomingLanes());
-	}
-
-	private static boolean hasAnySignal(NodeContext node) {
-		for (Leg leg : node.getLegs()) {
-			if (leg.isVehicleSignal() || leg.isCrossingSignal()) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private static boolean hasVehicleSignal(NodeContext node) {
-		for (Leg leg : node.getLegs()) {
-			if (leg.isVehicleSignal()) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private static boolean hasCrossingSignal(NodeContext node) {
-		for (Leg leg : node.getLegs()) {
-			if (leg.isCrossingSignal()) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	private static int getTotalIncomingMotorLanes(NodeContext node) {
@@ -694,19 +902,6 @@ public class JunctionConflictModel {
 		if (movementType == MovementType.INNER_TURN) {
 			int innermost = leftSideNavigation ? laneCount - 1 : 0;
 			return Math.abs(innermost - outermost);
-		}
-		return 0;
-	}
-
-	private int calculateOutgoingLaneChanges(Leg outgoing, MovementType movementType) {
-		if (movementType == MovementType.INNER_TURN || movementType == MovementType.UTURN) {
-			if (configuration.isVulnerableUser() && configuration.isImplicitBicycleLane() && outgoing.isMotor()) {
-				return Math.max(1, outgoing.getOutgoingLanes());
-			}
-			if (movementType == MovementType.INNER_TURN) {
-				return Math.max(0, outgoing.getOutgoingLanes() - 1);
-			}
-			return 0;
 		}
 		return 0;
 	}

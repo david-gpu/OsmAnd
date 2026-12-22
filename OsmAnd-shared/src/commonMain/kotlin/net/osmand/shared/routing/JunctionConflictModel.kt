@@ -277,6 +277,54 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 
 	private class SignalInfo(var vehicleSignal: Boolean = false, var crossingSignal: Boolean = false)
 
+	private enum class RelDir {
+		FRONT,
+		INNER,
+		OUTER,
+		BACK
+	}
+
+	private enum class Turn {
+		LEFT,
+		STRAIGHT,
+		RIGHT,
+		UTURN
+	}
+
+	private class MovementQuery(val source: RelDir, val turn: Turn, val dest: RelDir)
+
+	private class Lane(val index: Int, val turns: Set<Turn>)
+
+	private val queriesStraightProtected = listOf(
+		MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
+		MovementQuery(RelDir.OUTER, Turn.RIGHT, RelDir.FRONT)
+	)
+
+	private val queriesStraightUnprotected = listOf(
+		MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER),
+		MovementQuery(RelDir.OUTER, Turn.STRAIGHT, RelDir.INNER),
+		MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
+		MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
+	)
+
+	private val queriesInnerProtected = listOf(
+		MovementQuery(RelDir.INNER, Turn.LEFT, RelDir.FRONT)
+	)
+
+	private val queriesInnerUnprotected = listOf(
+		MovementQuery(RelDir.FRONT, Turn.STRAIGHT, RelDir.BACK),
+		MovementQuery(RelDir.INNER, Turn.LEFT, RelDir.FRONT),
+		MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER),
+		MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
+	)
+
+	private val queriesOuter = emptyList<MovementQuery>()
+
+	private val queriesUTurn = listOf(
+		MovementQuery(RelDir.FRONT, Turn.STRAIGHT, RelDir.BACK),
+		MovementQuery(RelDir.OUTER, Turn.LEFT, RelDir.BACK)
+	)
+
 	fun getConfiguration(): JunctionConflictConfiguration = configuration
 
 	fun isEnabled(): Boolean = configuration.isEnabled()
@@ -362,8 +410,7 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		val aheadLeg = findAheadLeg(node, aheadDirection)
 		val mergeLeg = findMergeLeg(node, outgoingDirection, outgoing)
 		return if (configuration.isVulnerableUser()) {
-			calculateVulnerableMovementCost(node, incoming, outgoing, movementType, aheadDirection, deflection,
-				aheadLeg, mergeLeg)
+			calculateVulnerableQueryCost(node, incoming, outgoing, movementType)
 		} else {
 			calculateLegacyMovementCost(node, incoming, outgoing, movementType, aheadDirection, deflection,
 				aheadLeg, mergeLeg)
@@ -393,62 +440,272 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		)
 	}
 
-	private fun calculateVulnerableMovementCost(
-		node: NodeContext, incoming: Leg, outgoing: Leg, movementType: MovementType,
-		aheadDirection: Double, deflection: Double, aheadLeg: Leg?, mergeLeg: Leg?
+	private fun calculateVulnerableQueryCost(
+		node: NodeContext, incoming: Leg, outgoing: Leg, movementType: MovementType
 	): MovementCost {
 		val leftSide = node.leftSideNavigation
-		val motorIncoming = incoming.motor
-		val motorOutgoing = outgoing.motor
-		val nodeSignalized = hasAnySignal(node)
-		val nodeVehicleSignal = hasVehicleSignal(node)
-		val nodeCrossingSignal = hasCrossingSignal(node)
-		val crossingProtected = incoming.crossingSignal || nodeCrossingSignal
-		val permissiveFactor = configuration.getPermissiveTurnFactor()
-		val approachChanges = calculateApproachLaneChanges(incoming, movementType, leftSide)
-		val outgoingChanges = calculateOutgoingLaneChanges(outgoing, movementType)
-		val effectiveConflictLanes: Double
-		val rawConflictLanes: Int
-
-		if (!motorIncoming && !motorOutgoing) {
-			val crossedLanes = calculateNonMotorCrossedLanes(node, incoming, outgoing, movementType,
-				aheadDirection, deflection, aheadLeg, mergeLeg)
-			val crossingFactor = if (crossingProtected) configuration.getSignalizedCrossingFactor() else 1.0
-			val permissiveLanes = if (nodeSignalized && crossedLanes > 0) 1.0 else 0.0
-			effectiveConflictLanes = crossedLanes * crossingFactor + permissiveLanes * permissiveFactor
-			rawConflictLanes = crossedLanes + if (permissiveLanes > 0) 1 else 0
-		} else if (!motorIncoming) {
-			val mergeLanes = getTargetDirectionalLanes(outgoing)
-			val mergeFactor = if (nodeSignalized) configuration.getMergeLaneFactor() else 1.0
-			val permissiveLanes = if (nodeSignalized) 1.0 else 0.0
-			effectiveConflictLanes = mergeLanes * mergeFactor + permissiveLanes * permissiveFactor
-			rawConflictLanes = mergeLanes + if (permissiveLanes > 0) 1 else 0
-		} else {
-			val baseConflictLanes = calculateBaseMotorConflictLanes(node, incoming, outgoing, movementType,
-				aheadDirection, deflection, aheadLeg, mergeLeg, incoming.vehicleSignal)
-			var permissiveLanes = 0.0
-			if (nodeSignalized) {
-				if (motorOutgoing) {
-					if (nodeVehicleSignal || incoming.vehicleSignal) {
-						permissiveLanes = 1.0
-					}
-				} else if (nodeVehicleSignal || incoming.vehicleSignal || nodeCrossingSignal) {
-					permissiveLanes = 1.0
-				}
-			}
-			effectiveConflictLanes = baseConflictLanes * configuration.getOncomingFactor() +
-				permissiveLanes * permissiveFactor
-			rawConflictLanes = baseConflictLanes + if (permissiveLanes > 0) 1 else 0
-		}
-
-		val laneChanges = approachChanges + outgoingChanges
+		val sectors = buildSectors(node, incoming)
+		val laneCache = HashMap<Leg, List<Lane>>()
+		val conflictLanes = conflictCount(sectors, leftSide, laneCache, movementType, incoming.isProtectedApproach())
+		val mergeCounts = movementMergeCounts(incoming, outgoing, movementType, leftSide, laneCache)
+		val approachChanges = mergeCounts[0]
+		val outgoingChanges = mergeCounts[1]
+		val laneChanges = mergeCounts[2]
 		val multiplier = configuration.getVulnerableDangerMultiplier()
-		val conflictSeconds = effectiveConflictLanes * configuration.getLaneTimeSeconds() * multiplier
+		val conflictSeconds = conflictLanes * configuration.getLaneTimeSeconds() * multiplier
 		val laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds() * multiplier
 		return MovementCost(
-			movementType, rawConflictLanes, approachChanges, outgoingChanges, effectiveConflictLanes,
+			movementType, conflictLanes, approachChanges, outgoingChanges, conflictLanes.toDouble(),
 			conflictSeconds, laneChangeSeconds, conflictSeconds + laneChangeSeconds
 		)
+	}
+
+	private fun getConflictQueries(movementType: MovementType, protectedApproach: Boolean): List<MovementQuery> =
+		when (movementType) {
+			MovementType.STRAIGHT -> if (protectedApproach) queriesStraightProtected else queriesStraightUnprotected
+			MovementType.INNER_TURN -> if (protectedApproach) queriesInnerProtected else queriesInnerUnprotected
+			MovementType.UTURN -> queriesUTurn
+			MovementType.OUTER_TURN -> queriesOuter
+		}
+
+	private fun buildSectors(node: NodeContext, incoming: Leg): Map<RelDir, MutableList<Leg>> {
+		val sectors = HashMap<RelDir, MutableList<Leg>>()
+		for (dir in RelDir.values()) {
+			sectors[dir] = ArrayList()
+		}
+		val aheadDirection = KMapUtils.alignAngleDifference(incoming.bearing + PI)
+		for (leg in node.legs) {
+			val deflection = KMapUtils.alignAngleDifference(leg.bearing - aheadDirection)
+			val dir = classifyRelDir(deflection, node.leftSideNavigation)
+			sectors.getValue(dir).add(leg)
+		}
+		return sectors
+	}
+
+	private fun classifyRelDir(deflection: Double, leftSideNavigation: Boolean): RelDir {
+		val absDeflection = abs(deflection)
+		if (absDeflection <= STRAIGHT_ANGLE + ANGLE_EPS) {
+			return RelDir.FRONT
+		}
+		if (absDeflection >= UTURN_ANGLE - ANGLE_EPS) {
+			return RelDir.BACK
+		}
+		val inner = if (leftSideNavigation) deflection > 0 else deflection < 0
+		return if (inner) RelDir.INNER else RelDir.OUTER
+	}
+
+	private fun conflictCount(
+		sectors: Map<RelDir, MutableList<Leg>>, leftSide: Boolean,
+		laneCache: MutableMap<Leg, List<Lane>>, movementType: MovementType, protectedApproach: Boolean
+	): Int {
+		var count = 0
+		for (query in getConflictQueries(movementType, protectedApproach)) {
+			count += countLanesForQuery(sectors, leftSide, laneCache, query)
+		}
+		return count
+	}
+
+	private fun countLanesForQuery(
+		sectors: Map<RelDir, MutableList<Leg>>, leftSide: Boolean,
+		laneCache: MutableMap<Leg, List<Lane>>, query: MovementQuery
+	): Int {
+		val source = sectors[query.source]
+		val dest = sectors[query.dest]
+		if (source == null || dest == null || source.isEmpty() || !hasMotorDestination(dest)) {
+			return 0
+		}
+		val turn = if (leftSide) mirrorTurn(query.turn) else query.turn
+		var count = 0
+		for (leg in source) {
+			for (lane in getMotorLanes(leg, leftSide, laneCache)) {
+				if (lane.turns.contains(turn)) {
+					count++
+				}
+			}
+		}
+		return count
+	}
+
+	private fun hasMotorDestination(legs: List<Leg>): Boolean =
+		legs.any { it.motor && it.outgoingLanes > 0 }
+
+	private fun mirrorTurn(turn: Turn): Turn =
+		when (turn) {
+			Turn.LEFT -> Turn.RIGHT
+			Turn.RIGHT -> Turn.LEFT
+			else -> turn
+		}
+
+	private fun getMotorLanes(
+		leg: Leg, leftSide: Boolean, laneCache: MutableMap<Leg, List<Lane>>
+	): List<Lane> {
+		val cached = laneCache[leg]
+		if (cached != null) {
+			return cached
+		}
+		val result: List<Lane> = if (!leg.motor || leg.incomingLanes <= 0) {
+			emptyList()
+		} else {
+			val turnLanes = leg.incomingTurnLanes
+			if (!turnLanes.isNullOrBlank()) {
+				val tokens = turnLanes.split("|")
+				val count = tokens.size
+				val lanes = ArrayList<Lane>(count)
+				for (i in 0 until count) {
+					val tokenIndex = if (leftSide) count - 1 - i else i
+					val turns = parseTurnTokens(tokens[tokenIndex])
+					if (turns.isEmpty()) {
+						turns.add(Turn.STRAIGHT)
+					}
+					lanes.add(Lane(i, turns))
+				}
+				lanes
+			} else {
+				val count = leg.incomingLanes
+				val lanes = ArrayList<Lane>(count)
+				for (i in 0 until count) {
+					lanes.add(Lane(i, defaultTurns(i, count, leftSide)))
+				}
+				lanes
+			}
+		}
+		laneCache[leg] = result
+		return result
+	}
+
+	private fun parseTurnTokens(token: String?): MutableSet<Turn> {
+		val turns = mutableSetOf<Turn>()
+		if (token == null) {
+			return turns
+		}
+		for (raw in token.split(";")) {
+			val part = raw.trim().lowercase()
+			if (part.isEmpty()) {
+				continue
+			}
+			if (part == "none" || part.contains("through") || part.contains("straight") ||
+				part == "merge_to_left" || part == "merge_to_right"
+			) {
+				turns.add(Turn.STRAIGHT)
+			} else if (isUTurnToken(part)) {
+				turns.add(Turn.UTURN)
+			} else if (part.contains("left")) {
+				turns.add(Turn.LEFT)
+			} else if (part.contains("right")) {
+				turns.add(Turn.RIGHT)
+			}
+		}
+		return turns
+	}
+
+	private fun isUTurnToken(part: String): Boolean =
+		part.contains("reverse") || part.contains("uturn") || part.contains("u_turn") ||
+			part.contains("u-turn")
+
+	private fun defaultTurns(index: Int, count: Int, leftSide: Boolean): Set<Turn> {
+		val turns = mutableSetOf<Turn>()
+		val innerTurn = if (leftSide) Turn.RIGHT else Turn.LEFT
+		val outerTurn = if (leftSide) Turn.LEFT else Turn.RIGHT
+		if (count <= 1) {
+			turns.add(innerTurn)
+			turns.add(Turn.STRAIGHT)
+			turns.add(outerTurn)
+		} else if (count == 2) {
+			if (index == 0) {
+				turns.add(innerTurn)
+				turns.add(Turn.STRAIGHT)
+			} else {
+				turns.add(Turn.STRAIGHT)
+				turns.add(outerTurn)
+			}
+		} else if (index == 0) {
+			turns.add(innerTurn)
+		} else if (index == count - 1) {
+			turns.add(outerTurn)
+		} else {
+			turns.add(Turn.STRAIGHT)
+		}
+		return turns
+	}
+
+	private fun movementMergeCounts(
+		incoming: Leg, outgoing: Leg, movementType: MovementType, leftSide: Boolean,
+		laneCache: MutableMap<Leg, List<Lane>>
+	): IntArray {
+		if (movementType == MovementType.OUTER_TURN) {
+			return intArrayOf(0, 0, 0)
+		}
+		var incomingMerges = 0
+		val incomingLanes = getMotorLanes(incoming, leftSide, laneCache)
+		if (incomingLanes.isNotEmpty()) {
+			val laneCount = incomingLanes.size
+			var target: Int
+			if (movementType == MovementType.STRAIGHT) {
+				target = findLaneServing(incomingLanes, Turn.STRAIGHT, true)
+				if (target < 0) {
+					target = laneCount - 1
+				}
+			} else {
+				val innerTurn = if (leftSide) Turn.RIGHT else Turn.LEFT
+				target = findLaneServing(incomingLanes, innerTurn, false)
+				if (target < 0) {
+					target = 0
+				}
+			}
+			incomingMerges = laneCount - target
+		}
+		var outgoingMerges = 0
+		if (outgoing.motor && outgoing.outgoingLanes > 0) {
+			val laneCount = outgoing.outgoingLanes
+			val outermost = laneCount - 1
+			var entry: Int
+			if (movementType == MovementType.STRAIGHT) {
+				entry = findDefaultLaneServing(laneCount, Turn.STRAIGHT, leftSide, true)
+				if (entry < 0) {
+					entry = outermost
+				}
+			} else {
+				entry = 0
+			}
+			outgoingMerges = outermost - entry
+		}
+		return intArrayOf(incomingMerges, outgoingMerges, incomingMerges + outgoingMerges)
+	}
+
+	private fun findLaneServing(lanes: List<Lane>, turn: Turn, preferOutermost: Boolean): Int {
+		if (preferOutermost) {
+			for (i in lanes.size - 1 downTo 0) {
+				if (lanes[i].turns.contains(turn)) {
+					return i
+				}
+			}
+		} else {
+			for (i in lanes.indices) {
+				if (lanes[i].turns.contains(turn)) {
+					return i
+				}
+			}
+		}
+		return -1
+	}
+
+	private fun findDefaultLaneServing(
+		count: Int, turn: Turn, leftSide: Boolean, preferOutermost: Boolean
+	): Int {
+		if (preferOutermost) {
+			for (i in count - 1 downTo 0) {
+				if (defaultTurns(i, count, leftSide).contains(turn)) {
+					return i
+				}
+			}
+		} else {
+			for (i in 0 until count) {
+				if (defaultTurns(i, count, leftSide).contains(turn)) {
+					return i
+				}
+			}
+		}
+		return -1
 	}
 
 	private fun calculateBaseMotorConflictLanes(
@@ -508,66 +765,6 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		}
 		return conflictLanes
 	}
-
-	private fun calculateNonMotorCrossedLanes(
-		node: NodeContext, incoming: Leg, outgoing: Leg, movementType: MovementType,
-		aheadDirection: Double, deflection: Double, aheadLeg: Leg?, mergeLeg: Leg?
-	): Int {
-		var crossed = 0
-		when (movementType) {
-			MovementType.STRAIGHT -> {
-				for (leg in node.legs) {
-					if (!leg.motor || leg === incoming || leg === outgoing) {
-						continue
-					}
-					val delta = abs(KMapUtils.alignAngleDifference(leg.bearing - aheadDirection))
-					if (delta >= STRAIGHT_ANGLE - ANGLE_EPS && delta <= UTURN_ANGLE + ANGLE_EPS) {
-						crossed += leg.conflictIncomingLanes
-					}
-				}
-			}
-			MovementType.INNER_TURN -> {
-				val sector = getInnerSectorLegs(node, aheadDirection, deflection, aheadLeg, incoming, outgoing)
-				for (leg in sector) {
-					if (leg.motor) {
-						crossed += leg.conflictIncomingLanes
-					}
-				}
-				if (mergeLeg != null && !containsLeg(sector, mergeLeg) && mergeLeg !== incoming
-					&& mergeLeg !== outgoing && mergeLeg.motor
-				) {
-					crossed += mergeLeg.conflictIncomingLanes
-				}
-			}
-			MovementType.OUTER_TURN -> {
-				if (mergeLeg != null && mergeLeg !== incoming && mergeLeg !== outgoing && mergeLeg.motor) {
-					crossed += mergeLeg.conflictIncomingLanes
-				}
-			}
-			MovementType.UTURN -> {
-				for (leg in node.legs) {
-					if (leg !== incoming && leg.motor) {
-						crossed += leg.conflictIncomingLanes
-					}
-				}
-			}
-		}
-		return crossed
-	}
-
-	private fun getTargetDirectionalLanes(outgoing: Leg): Int {
-		val lanes = outgoing.outgoingLanes
-		return if (lanes > 0) lanes else maxOf(1, outgoing.incomingLanes)
-	}
-
-	private fun hasAnySignal(node: NodeContext): Boolean =
-		node.legs.any { it.vehicleSignal || it.crossingSignal }
-
-	private fun hasVehicleSignal(node: NodeContext): Boolean =
-		node.legs.any { it.vehicleSignal }
-
-	private fun hasCrossingSignal(node: NodeContext): Boolean =
-		node.legs.any { it.crossingSignal }
 
 	private fun getTotalIncomingMotorLanes(node: NodeContext): Int {
 		var total = 0
@@ -680,19 +877,6 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		if (movementType == MovementType.INNER_TURN) {
 			val innermost = if (leftSideNavigation) laneCount - 1 else 0
 			return abs(innermost - outermost)
-		}
-		return 0
-	}
-
-	private fun calculateOutgoingLaneChanges(outgoing: Leg, movementType: MovementType): Int {
-		if (movementType == MovementType.INNER_TURN || movementType == MovementType.UTURN) {
-			if (configuration.isVulnerableUser() && configuration.isImplicitBicycleLane() && outgoing.motor) {
-				return maxOf(1, outgoing.outgoingLanes)
-			}
-			if (movementType == MovementType.INNER_TURN) {
-				return maxOf(0, outgoing.outgoingLanes - 1)
-			}
-			return 0
 		}
 		return 0
 	}
