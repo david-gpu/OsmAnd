@@ -64,10 +64,10 @@ jobs:
       run: printf "\norg.gradle.jvmargs=-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
     - name: Build with Gradle
       working-directory: ./OsmAnd
-      run: ./gradlew assembleNightlyFreeLegacyFatDebug
+      run: ./gradlew assembleNightlyFreeOpenglArm64Debug
     - name: Rename APK
       working-directory: ./OsmAnd
-      run: mv OsmAnd/build/outputs/apk/nightlyFreeLegacyFat/debug/OsmAnd-nightlyFree-legacy-fat-debug.apk OsmAnd/build/outputs/apk/nightlyFreeLegacyFat/debug/OsmAnd-nightlyFree-legacy-fat-debug-$(git log -n 1 --format='%h').apk
+      run: mv OsmAnd/build/outputs/apk/nightlyFreeOpenglArm64/debug/OsmAnd-nightlyFree-opengl-arm64-debug.apk OsmAnd/build/outputs/apk/nightlyFreeOpenglArm64/debug/OsmAnd-nightlyFree-opengl-arm64-debug-$(git log -n 1 --format='%h').apk
     - name: Archive APK
       uses: actions/upload-artifact@v7
       with:
