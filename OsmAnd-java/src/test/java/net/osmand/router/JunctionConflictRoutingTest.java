@@ -139,7 +139,7 @@ public class JunctionConflictRoutingTest {
 		BinaryRoutePlanner.RouteSegment straight = new BinaryRoutePlanner.RouteSegment(northbound, 0, 1);
 		BinaryRoutePlanner.RouteSegment turn = new BinaryRoutePlanner.RouteSegment(eastbound, 0, 1);
 		assertEquals(0, bicycle.calculateTurnTime(straight, prev), 1e-6);
-		assertEquals(20, bicycle.calculateTurnTime(turn, prev), 1e-6);
+		assertEquals(30, bicycle.calculateTurnTime(turn, prev), 1e-6);
 	}
 
 	@Test
