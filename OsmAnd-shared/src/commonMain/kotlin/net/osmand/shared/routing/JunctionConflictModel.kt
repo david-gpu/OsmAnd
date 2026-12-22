@@ -4,6 +4,7 @@ import net.osmand.shared.util.KMapUtils
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.sqrt
 
 private fun normalizeConflictAngle360(angle: Double): Double {
 	var result = angle
@@ -587,13 +588,15 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 	private fun outerTurnConflictCount(sectors: Map<RelDir, MutableList<Leg>>): ConflictCount {
 		val count = ConflictCount()
 		val dest = sectors[RelDir.OUTER]
-		if (dest == null || !hasMotorDestination(dest)) {
+		val destMultiplier = getMotorDestinationMultiplier(dest)
+		if (destMultiplier <= 0.0) {
 			return count
 		}
 		val source = sectors[RelDir.INNER] ?: return count
 		for (leg in source) {
 			if (leg.motor && leg.incomingLanes > 0) {
-				count.add(configuration.getHighwayCostMultiplier(leg.highway))
+				val sourceMultiplier = configuration.getHighwayCostMultiplier(leg.highway)
+				count.add(sqrt(sourceMultiplier * destMultiplier))
 			}
 		}
 		return count
@@ -606,19 +609,39 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		val count = ConflictCount()
 		val source = sectors[query.source]
 		val dest = sectors[query.dest]
-		if (source == null || dest == null || source.isEmpty() || !hasMotorDestination(dest)) {
+		if (source == null || dest == null || source.isEmpty()) {
+			return count
+		}
+		val destMultiplier = getMotorDestinationMultiplier(dest)
+		if (destMultiplier <= 0.0) {
 			return count
 		}
 		val turn = if (leftSide) mirrorTurn(query.turn) else query.turn
 		for (leg in source) {
-			val legMultiplier = configuration.getHighwayCostMultiplier(leg.highway)
+			val sourceMultiplier = configuration.getHighwayCostMultiplier(leg.highway)
 			for (lane in getMotorLanes(leg, leftSide, laneCache)) {
 				if (lane.turns.contains(turn)) {
-					count.add(legMultiplier)
+					count.add(sqrt(sourceMultiplier * destMultiplier))
 				}
 			}
 		}
 		return count
+	}
+
+	private fun getMotorDestinationMultiplier(legs: List<Leg>?): Double {
+		if (legs == null) {
+			return 0.0
+		}
+		var max = 0.0
+		for (leg in legs) {
+			if (leg.motor && leg.outgoingLanes > 0) {
+				val multiplier = configuration.getHighwayCostMultiplier(leg.highway)
+				if (multiplier > max) {
+					max = multiplier
+				}
+			}
+		}
+		return max
 	}
 
 	private fun hasMotorDestination(legs: List<Leg>): Boolean =

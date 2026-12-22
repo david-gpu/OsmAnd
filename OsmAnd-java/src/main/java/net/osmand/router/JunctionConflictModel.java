@@ -591,7 +591,8 @@ public class JunctionConflictModel {
 	private ConflictCount outerTurnConflictCount(Map<RelDir, List<Leg>> sectors) {
 		ConflictCount count = new ConflictCount();
 		List<Leg> dest = sectors.get(RelDir.OUTER);
-		if (dest == null || !hasMotorDestination(dest)) {
+		double destMultiplier = getMotorDestinationMultiplier(dest);
+		if (destMultiplier <= 0) {
 			return count;
 		}
 		List<Leg> source = sectors.get(RelDir.INNER);
@@ -600,7 +601,8 @@ public class JunctionConflictModel {
 		}
 		for (Leg leg : source) {
 			if (leg.isMotor() && leg.getIncomingLanes() > 0) {
-				count.add(configuration.getHighwayCostMultiplier(leg.getHighway()));
+				double sourceMultiplier = configuration.getHighwayCostMultiplier(leg.getHighway());
+				count.add(Math.sqrt(sourceMultiplier * destMultiplier));
 			}
 		}
 		return count;
@@ -611,19 +613,39 @@ public class JunctionConflictModel {
 		ConflictCount count = new ConflictCount();
 		List<Leg> source = sectors.get(query.source);
 		List<Leg> dest = sectors.get(query.dest);
-		if (source == null || dest == null || source.isEmpty() || !hasMotorDestination(dest)) {
+		if (source == null || dest == null || source.isEmpty()) {
+			return count;
+		}
+		double destMultiplier = getMotorDestinationMultiplier(dest);
+		if (destMultiplier <= 0) {
 			return count;
 		}
 		Turn turn = leftSide ? mirrorTurn(query.turn) : query.turn;
 		for (Leg leg : source) {
-			double legMultiplier = configuration.getHighwayCostMultiplier(leg.getHighway());
+			double sourceMultiplier = configuration.getHighwayCostMultiplier(leg.getHighway());
 			for (Lane lane : getMotorLanes(leg, leftSide, laneCache)) {
 				if (lane.turns.contains(turn)) {
-					count.add(legMultiplier);
+					count.add(Math.sqrt(sourceMultiplier * destMultiplier));
 				}
 			}
 		}
 		return count;
+	}
+
+	private double getMotorDestinationMultiplier(List<Leg> legs) {
+		if (legs == null) {
+			return 0;
+		}
+		double max = 0;
+		for (Leg leg : legs) {
+			if (leg.isMotor() && leg.getOutgoingLanes() > 0) {
+				double multiplier = configuration.getHighwayCostMultiplier(leg.getHighway());
+				if (multiplier > max) {
+					max = multiplier;
+				}
+			}
+		}
+		return max;
 	}
 
 	private static boolean hasMotorDestination(List<Leg> legs) {

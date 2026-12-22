@@ -240,23 +240,23 @@ public class JunctionConflictModelCompatTest {
 				vulnerableSpec(SOUTH, 3, 3, true, false, false),
 				vulnerableSpec(WEST, 3, 3, true, false, false));
 
-		assertEquals(3.5, assertSameVulnerableCostWithTurnLanesAndHighways("protected straight", false,
+		assertEquals(3.4641016151377544, assertSameVulnerableCostWithTurnLanesAndHighways("protected straight", false,
 				turnLanes, highways, protectedSpecs, 2, 0), DELTA);
-		assertEquals(10.0, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected straight", false,
+		assertEquals(9.35045113251043, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected straight", false,
 				turnLanes, highways, unprotectedSpecs, 2, 0), DELTA);
-		assertEquals(11.0, assertSameVulnerableCostWithTurnLanesAndHighways("left-hand unprotected straight",
+		assertEquals(9.926258131291187, assertSameVulnerableCostWithTurnLanesAndHighways("left-hand unprotected straight",
 				true, turnLanes, highways, unprotectedSpecs, 2, 0), DELTA);
-		assertEquals(1.5, assertSameVulnerableCostWithTurnLanesAndHighways("protected inner", false,
+		assertEquals(1.224744871391589, assertSameVulnerableCostWithTurnLanesAndHighways("protected inner", false,
 				turnLanes, highways, protectedSpecs, 2, 3), DELTA);
-		assertEquals(5.0, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected inner", false,
+		assertEquals(5.397304521995088, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected inner", false,
 				turnLanes, highways, unprotectedSpecs, 2, 3), DELTA);
 		assertEquals(0.0, assertSameVulnerableCostWithTurnLanesAndHighways("protected outer", false,
 				turnLanes, highways, protectedSpecs, 2, 1), DELTA);
-		assertEquals(2.5, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected outer", false,
+		assertEquals(2.23606797749979, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected outer", false,
 				turnLanes, highways, unprotectedSpecs, 2, 1), DELTA);
-		assertEquals(3.5, assertSameVulnerableCostWithTurnLanesAndHighways("protected uturn", false,
+		assertEquals(2.638958433764684, assertSameVulnerableCostWithTurnLanesAndHighways("protected uturn", false,
 				turnLanes, highways, protectedSpecs, 2, 2), DELTA);
-		assertEquals(6.0, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected uturn", false,
+		assertEquals(4.875026411264474, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected uturn", false,
 				turnLanes, highways, unprotectedSpecs, 2, 2), DELTA);
 	}
 
