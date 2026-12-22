@@ -466,7 +466,7 @@ public class JunctionConflictModelTest {
 
 		assertEquals(240.0, vulnerableModel(0).calculateMovementCost(node, south, north).getTotalSeconds(), DELTA);
 		assertEquals(120.0, vulnerableModel(50).calculateMovementCost(node, south, north).getTotalSeconds(), DELTA);
-		assertEquals(60.0, vulnerableModel(100).calculateMovementCost(node, south, north).getTotalSeconds(), DELTA);
+		assertEquals(0.0, vulnerableModel(100).calculateMovementCost(node, south, north).getTotalSeconds(), DELTA);
 	}
 
 	@Test

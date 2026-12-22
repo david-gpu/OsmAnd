@@ -90,12 +90,8 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 		if (!vulnerableUserValue) {
 			return 1.0
 		}
-		val tolerance = trafficStressToleranceValue
-		return if (tolerance <= 50.0) {
-			2.0 - tolerance / 50.0
-		} else {
-			1.0 - 0.5 * (tolerance - 50.0) / 50.0
-		}
+		// 0 -> 2.0 (low-stress), 50 -> 1.0 (balanced), 100 -> 0.0 (direct)
+		return maxOf(0.0, 2.0 - trafficStressToleranceValue / 50.0)
 	}
 
 	fun isEnabled(): Boolean = laneTimeSecondsValue > 0 || laneChangeTimeSecondsValue > 0

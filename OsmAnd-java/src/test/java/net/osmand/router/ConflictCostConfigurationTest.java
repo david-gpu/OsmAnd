@@ -94,13 +94,13 @@ public class ConflictCostConfigurationTest {
 		direct.put(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, "100");
 		ConflictCostConfiguration high = builder.build("bicycle", LIMITS, direct).router
 				.getConflictCostConfiguration();
-		assertEquals(0.5, high.getVulnerableDangerMultiplier(), 1e-6);
+		assertEquals(0.0, high.getVulnerableDangerMultiplier(), 1e-6);
 
 		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LOW_STRESS, 0, 2.0);
 		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LEAN_LOW_STRESS, 25, 1.5);
 		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_BALANCED, 50, 1.0);
-		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LEAN_DIRECT, 75, 0.75);
-		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_DIRECT, 100, 0.5);
+		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_LEAN_DIRECT, 75, 0.5);
+		assertBooleanTolerance(builder, GeneralRouter.TRAFFIC_STRESS_TOLERANCE_DIRECT, 100, 0.0);
 	}
 
 	private void assertBooleanTolerance(RoutingConfiguration.Builder builder, String optionId,
@@ -184,7 +184,7 @@ public class ConflictCostConfigurationTest {
 		ConflictCostConfiguration config = new ConflictCostConfiguration(30, 20, new HashSet<>(),
 				true, true, 150, -1, 2, 0.5, -3);
 		assertEquals(100, config.getTrafficStressTolerance(), 1e-6);
-		assertEquals(0.5, config.getVulnerableDangerMultiplier(), 1e-6);
+		assertEquals(0.0, config.getVulnerableDangerMultiplier(), 1e-6);
 		assertEquals(0, config.getSignalizedCrossingFactor(), 1e-6);
 		assertEquals(1, config.getMergeLaneFactor(), 1e-6);
 		assertEquals(0.5, config.getPermissiveTurnFactor(), 1e-6);

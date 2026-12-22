@@ -178,11 +178,8 @@ public class JunctionConflictConfiguration {
 		if (!vulnerableUser) {
 			return 1.0;
 		}
-		double tolerance = trafficStressTolerance;
-		if (tolerance <= 50.0) {
-			return 2.0 - tolerance / 50.0;
-		}
-		return 1.0 - 0.5 * (tolerance - 50.0) / 50.0;
+		// 0 -> 2.0 (low-stress), 50 -> 1.0 (balanced), 100 -> 0.0 (direct)
+		return Math.max(0.0, 2.0 - trafficStressTolerance / 50.0);
 	}
 
 	public boolean isEnabled() {
