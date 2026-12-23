@@ -1014,7 +1014,7 @@ public class JunctionConflictModelTest {
 		String[] highways = { null, "residential", "tertiary", "tertiary_link", "secondary",
 				"secondary_link", "primary", "primary_link", "trunk", "trunk_link", "motorway",
 				"motorway_link" };
-		double[] multipliers = { 1.0, 1.0, 1.5, 1.5, 2.0, 2.0, 2.5, 2.5, 3.0, 3.0, 3.0, 3.0 };
+		double[] multipliers = { 1.0, 1.0, 1.5, 1.5, 3.0, 3.0, 4.0, 4.0, 5.0, 5.0, 5.0, 5.0 };
 		JunctionConflictModel model = vulnerableModel(50);
 		for (int i = 0; i < highways.length; i++) {
 			double multiplier = multipliers[i];
@@ -1046,13 +1046,13 @@ public class JunctionConflictModelTest {
 		MovementCost straight = model.calculateMovementCost(node, south, north);
 		assertEquals(MovementType.STRAIGHT, straight.getMovementType());
 		assertEquals(5, straight.getConflictLanes());
-		assertEquals(9.35045113251043, straight.getEffectiveConflictLanes(), DELTA);
-		assertEquals(280.5135339753129, straight.getConflictSeconds(), DELTA);
+		assertEquals(12.902894724963671, straight.getEffectiveConflictLanes(), DELTA);
+		assertEquals(387.08684174891013, straight.getConflictSeconds(), DELTA);
 		assertEquals(2, straight.getApproachLaneChanges());
 		assertEquals(1, straight.getOutgoingLaneChanges());
 		assertEquals(3, straight.getLaneChanges());
 		assertEquals(70, straight.getLaneChangeSeconds(), DELTA);
-		assertEquals(350.5135339753129, straight.getTotalSeconds(), DELTA);
+		assertEquals(457.08684174891013, straight.getTotalSeconds(), DELTA);
 	}
 
 	@Test
@@ -1068,8 +1068,8 @@ public class JunctionConflictModelTest {
 		MovementCost inner = model.calculateMovementCost(node, southLow, west);
 		assertEquals(MovementType.INNER_TURN, inner.getMovementType());
 		assertEquals(1, inner.getConflictLanes());
-		assertEquals(1.9364916731037085, inner.getEffectiveConflictLanes(), DELTA);
-		assertEquals(58.09475019311126, inner.getConflictSeconds(), DELTA);
+		assertEquals(2.449489742783178, inner.getEffectiveConflictLanes(), DELTA);
+		assertEquals(73.48469228349535, inner.getConflictSeconds(), DELTA);
 	}
 
 	@Test
@@ -1084,13 +1084,13 @@ public class JunctionConflictModelTest {
 		MovementCost inner = model.calculateMovementCost(node, south, west);
 		assertEquals(MovementType.INNER_TURN, inner.getMovementType());
 		assertEquals(1, inner.getConflictLanes());
-		assertEquals(1.5811388300841898, inner.getEffectiveConflictLanes(), DELTA);
-		assertEquals(47.43416490252569, inner.getConflictSeconds(), DELTA);
+		assertEquals(2.0, inner.getEffectiveConflictLanes(), DELTA);
+		assertEquals(60.0, inner.getConflictSeconds(), DELTA);
 		assertEquals(3, inner.getApproachLaneChanges());
 		assertEquals(2, inner.getOutgoingLaneChanges());
 		assertEquals(5, inner.getLaneChanges());
-		assertEquals(230, inner.getLaneChangeSeconds(), DELTA);
-		assertEquals(277.4341649025257, inner.getTotalSeconds(), DELTA);
+		assertEquals(360, inner.getLaneChangeSeconds(), DELTA);
+		assertEquals(420, inner.getTotalSeconds(), DELTA);
 	}
 
 	@Test
@@ -1104,19 +1104,19 @@ public class JunctionConflictModelTest {
 		MovementCost outer = model.calculateMovementCost(node(false, north, east, south, west), south, east);
 		assertEquals(MovementType.OUTER_TURN, outer.getMovementType());
 		assertEquals(1, outer.getConflictLanes());
-		assertEquals(1.5811388300841898, outer.getEffectiveConflictLanes(), DELTA);
-		assertEquals(47.43416490252569, outer.getConflictSeconds(), DELTA);
+		assertEquals(2.0, outer.getEffectiveConflictLanes(), DELTA);
+		assertEquals(60.0, outer.getConflictSeconds(), DELTA);
 		assertEquals(1, outer.getLaneChanges());
 		assertEquals(20, outer.getLaneChangeSeconds(), DELTA);
-		assertEquals(67.43416490252569, outer.getTotalSeconds(), DELTA);
+		assertEquals(80.0, outer.getTotalSeconds(), DELTA);
 
 		Leg westSplit = standardLeg(WEST, "secondary");
 		MovementCost splitOuter = model.calculateMovementCost(
 				node(false, north, east, south, west, westSplit), south, east);
 		assertEquals(2, splitOuter.getConflictLanes());
-		assertEquals(2.995352392457285, splitOuter.getEffectiveConflictLanes(), DELTA);
-		assertEquals(89.86057177371855, splitOuter.getConflictSeconds(), DELTA);
-		assertEquals(109.86057177371855, splitOuter.getTotalSeconds(), DELTA);
+		assertEquals(3.732050807568877, splitOuter.getEffectiveConflictLanes(), DELTA);
+		assertEquals(111.96152422706632, splitOuter.getConflictSeconds(), DELTA);
+		assertEquals(131.96152422706632, splitOuter.getTotalSeconds(), DELTA);
 	}
 
 	@Test
@@ -1131,13 +1131,13 @@ public class JunctionConflictModelTest {
 		MovementCost uTurn = model.calculateMovementCost(node, south, south);
 		assertEquals(MovementType.UTURN, uTurn.getMovementType());
 		assertEquals(3, uTurn.getConflictLanes());
-		assertEquals(4.1622776601683795, uTurn.getEffectiveConflictLanes(), DELTA);
-		assertEquals(124.86832980505139, uTurn.getConflictSeconds(), DELTA);
+		assertEquals(5.0, uTurn.getEffectiveConflictLanes(), DELTA);
+		assertEquals(150.0, uTurn.getConflictSeconds(), DELTA);
 		assertEquals(3, uTurn.getApproachLaneChanges());
 		assertEquals(2, uTurn.getOutgoingLaneChanges());
 		assertEquals(5, uTurn.getLaneChanges());
-		assertEquals(250, uTurn.getLaneChangeSeconds(), DELTA);
-		assertEquals(374.8683298050514, uTurn.getTotalSeconds(), DELTA);
+		assertEquals(400, uTurn.getLaneChangeSeconds(), DELTA);
+		assertEquals(550, uTurn.getTotalSeconds(), DELTA);
 	}
 
 	@Test

@@ -204,13 +204,13 @@ public class JunctionConflictConfiguration {
 			case "motorway_link":
 			case "trunk":
 			case "trunk_link":
-				return 3.0;
+				return 5.0;
 			case "primary":
 			case "primary_link":
-				return 2.5;
+				return 4.0;
 			case "secondary":
 			case "secondary_link":
-				return 2.0;
+				return 3.0;
 			case "tertiary":
 			case "tertiary_link":
 				return 1.5;
