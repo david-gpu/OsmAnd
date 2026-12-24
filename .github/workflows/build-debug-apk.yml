@@ -61,7 +61,7 @@ jobs:
       run: chmod +x gradlew
     - name: Patch memory requirements
       working-directory: ./OsmAnd
-      run: printf "\norg.gradle.jvmargs=-Xmx2048m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
+      run: printf "\norg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
     - name: Build with Gradle
       working-directory: ./OsmAnd
       env:
