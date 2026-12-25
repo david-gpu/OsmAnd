@@ -26,7 +26,10 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 	signalizedCrossingFactor: Double = DEFAULT_SIGNALIZED_CROSSING_FACTOR,
 	mergeLaneFactor: Double = DEFAULT_MERGE_LANE_FACTOR,
 	permissiveTurnFactor: Double = DEFAULT_PERMISSIVE_TURN_FACTOR,
-	oncomingFactor: Double = DEFAULT_ONCOMING_FACTOR
+	oncomingFactor: Double = DEFAULT_ONCOMING_FACTOR,
+	highwayCostMultipliers: Map<String, Double>? = null,
+	defaultHighwayCostMultiplier: Double = DEFAULT_HIGHWAY_COST_MULTIPLIER,
+	protectedBikeLaneCostBonus: Double = PROTECTED_BIKE_LANE_COST_BONUS
 ) {
 
 	private val laneConflictTimeSecondsValue: Double = sanitizeWeight(laneConflictTimeSeconds)
@@ -41,6 +44,12 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 	private val permissiveTurnFactorValue: Double =
 		sanitizeFactor(permissiveTurnFactor, DEFAULT_PERMISSIVE_TURN_FACTOR)
 	private val oncomingFactorValue: Double = sanitizeNonNegative(oncomingFactor, DEFAULT_ONCOMING_FACTOR)
+	private val highwayCostMultipliersValue: Map<String, Double> =
+		sanitizeHighwayCostMultipliers(highwayCostMultipliers)
+	private val defaultHighwayCostMultiplierValue: Double =
+		validateNonNegativeFinite(defaultHighwayCostMultiplier, "default highway cost multiplier")
+	private val protectedBikeLaneCostBonusValue: Double =
+		validateNonNegativeFinite(protectedBikeLaneCostBonus, "protected bike lane cost bonus")
 
 	init {
 		val copy = LinkedHashSet<String>()
@@ -55,6 +64,19 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 		copy.forEach { lower.add(it.lowercase()) }
 		this.exemptHighwaysLowerCase = lower
 	}
+
+	constructor(
+		laneConflictTimeSeconds: Double,
+		laneMergeTimeSeconds: Double,
+		exemptHighways: Set<String>?,
+		vulnerableUser: Boolean,
+		implicitBicycleLane: Boolean,
+		highwayCostMultipliers: Map<String, Double>?,
+		defaultHighwayCostMultiplier: Double,
+		protectedBikeLaneCostBonus: Double
+	) : this(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
+		DEFAULT_SIGNALIZED_CROSSING_FACTOR, DEFAULT_MERGE_LANE_FACTOR, DEFAULT_PERMISSIVE_TURN_FACTOR,
+		DEFAULT_ONCOMING_FACTOR, highwayCostMultipliers, defaultHighwayCostMultiplier, protectedBikeLaneCostBonus)
 
 	fun getLaneConflictTimeSeconds(): Double = laneConflictTimeSecondsValue
 
@@ -74,6 +96,12 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 
 	fun getOncomingFactor(): Double = oncomingFactorValue
 
+	fun getHighwayCostMultipliers(): Map<String, Double> = highwayCostMultipliersValue
+
+	fun getDefaultHighwayCostMultiplier(): Double = defaultHighwayCostMultiplierValue
+
+	fun getProtectedBikeLaneCostBonus(): Double = protectedBikeLaneCostBonusValue
+
 	fun isEnabled(): Boolean = laneConflictTimeSecondsValue > 0 || laneMergeTimeSecondsValue > 0
 
 	fun isExemptHighway(highway: String?): Boolean =
@@ -82,19 +110,20 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 	fun isExempt(highway: String?): Boolean = isExemptHighway(highway)
 
 	fun getHighwayCostMultiplier(highway: String?): Double {
-		val normalized = highway?.trim()?.lowercase() ?: return DEFAULT_HIGHWAY_COST_MULTIPLIER
+		val normalized = highway?.trim()?.lowercase() ?: return defaultHighwayCostMultiplierValue
+		highwayCostMultipliersValue[normalized]?.let { return it }
 		return when (normalized) {
-			"motorway", "motorway_link", "trunk", "trunk_link" -> 20.0
-			"primary", "primary_link" -> 10.0
-			"secondary", "secondary_link" -> 5.0
-			"tertiary", "tertiary_link" -> 3.0
-			else -> DEFAULT_HIGHWAY_COST_MULTIPLIER
+			"motorway", "motorway_link", "trunk", "trunk_link",
+			"primary", "primary_link" -> 50.0
+			"secondary", "secondary_link" -> 20.0
+			"tertiary", "tertiary_link" -> 5.0
+			else -> defaultHighwayCostMultiplierValue
 		}
 	}
 
 	fun getHighwayCostMultiplier(highway: String?, protectedBikeLane: Boolean): Double {
 		val base = getHighwayCostMultiplier(highway)
-		return if (protectedBikeLane) base + PROTECTED_BIKE_LANE_COST_BONUS else base
+		return if (protectedBikeLane) base + protectedBikeLaneCostBonusValue else base
 	}
 
 	fun isAllowedUnprotectedCrossingTurnHighway(highway: String?): Boolean =
@@ -109,7 +138,7 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 		const val DEFAULT_PERMISSIVE_TURN_FACTOR = 0.75
 		const val DEFAULT_ONCOMING_FACTOR = 1.0
 		const val DEFAULT_HIGHWAY_COST_MULTIPLIER = 1.0
-		const val PROTECTED_BIKE_LANE_COST_BONUS = 1.0
+		const val PROTECTED_BIKE_LANE_COST_BONUS = 10.0
 
 		fun disabled(): JunctionConflictConfiguration = JunctionConflictConfiguration(0.0, 0.0, emptySet())
 
@@ -133,6 +162,31 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 
 		private fun sanitizeNonNegative(value: Double, fallback: Double): Double =
 			if (value.isNaN() || value.isInfinite() || value < 0) fallback else value
+
+		private fun validateNonNegativeFinite(value: Double, name: String): Double {
+			if (value.isNaN() || value.isInfinite() || value < 0) {
+				throw IllegalArgumentException("$name must be a finite non-negative number: $value")
+			}
+			return value
+		}
+
+		private fun sanitizeHighwayCostMultipliers(overrides: Map<String, Double>?): Map<String, Double> {
+			val copy = LinkedHashMap<String, Double>()
+			if (overrides != null) {
+				for ((key, value) in overrides) {
+					val normalized = key.trim().lowercase()
+					if (normalized.isEmpty()) {
+						throw IllegalArgumentException("Highway cost multiplier key must not be empty")
+					}
+					validateNonNegativeFinite(value, "highway cost multiplier for '$normalized'")
+					if (copy.containsKey(normalized)) {
+						throw IllegalArgumentException("Duplicate highway cost multiplier for '$normalized'")
+					}
+					copy[normalized] = value
+				}
+			}
+			return copy
+		}
 	}
 }
 
@@ -145,10 +199,30 @@ class ConflictCostConfiguration @JvmOverloads constructor(
 	signalizedCrossingFactor: Double = JunctionConflictConfiguration.DEFAULT_SIGNALIZED_CROSSING_FACTOR,
 	mergeLaneFactor: Double = JunctionConflictConfiguration.DEFAULT_MERGE_LANE_FACTOR,
 	permissiveTurnFactor: Double = JunctionConflictConfiguration.DEFAULT_PERMISSIVE_TURN_FACTOR,
-	oncomingFactor: Double = JunctionConflictConfiguration.DEFAULT_ONCOMING_FACTOR
+	oncomingFactor: Double = JunctionConflictConfiguration.DEFAULT_ONCOMING_FACTOR,
+	highwayCostMultipliers: Map<String, Double>? = null,
+	defaultHighwayCostMultiplier: Double = JunctionConflictConfiguration.DEFAULT_HIGHWAY_COST_MULTIPLIER,
+	protectedBikeLaneCostBonus: Double = JunctionConflictConfiguration.PROTECTED_BIKE_LANE_COST_BONUS
 ) : JunctionConflictConfiguration(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser,
 	implicitBicycleLane, signalizedCrossingFactor, mergeLaneFactor,
-	permissiveTurnFactor, oncomingFactor) {
+	permissiveTurnFactor, oncomingFactor, highwayCostMultipliers,
+	defaultHighwayCostMultiplier, protectedBikeLaneCostBonus) {
+
+	constructor(
+		laneConflictTimeSeconds: Double,
+		laneMergeTimeSeconds: Double,
+		exemptHighways: Set<String>?,
+		vulnerableUser: Boolean,
+		implicitBicycleLane: Boolean,
+		highwayCostMultipliers: Map<String, Double>?,
+		defaultHighwayCostMultiplier: Double,
+		protectedBikeLaneCostBonus: Double
+	) : this(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
+		JunctionConflictConfiguration.DEFAULT_SIGNALIZED_CROSSING_FACTOR,
+		JunctionConflictConfiguration.DEFAULT_MERGE_LANE_FACTOR,
+		JunctionConflictConfiguration.DEFAULT_PERMISSIVE_TURN_FACTOR,
+		JunctionConflictConfiguration.DEFAULT_ONCOMING_FACTOR,
+		highwayCostMultipliers, defaultHighwayCostMultiplier, protectedBikeLaneCostBonus)
 
 	companion object {
 		fun disabled(): ConflictCostConfiguration = ConflictCostConfiguration(0.0, 0.0, emptySet())

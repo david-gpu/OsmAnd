@@ -61,8 +61,13 @@ public class GeneralRouter implements VehicleRouter {
 	public static final String LANE_MERGE_TIME = "lane_merge_time";
 	public static final String LOW_TRAFFIC_STRESS_TOLERANCE = "low_traffic_stress_tolerance";
 	public static final String CONFLICT_EXEMPT_HIGHWAYS = "conflictExemptHighways";
-	public static final double DEFAULT_LANE_CONFLICT_TIME = 50.0;
-	public static final double DEFAULT_LANE_MERGE_TIME = 10.0;
+	public static final String DEFAULT_LANE_CONFLICT_TIME_PARAM = "default_lane_conflict_time";
+	public static final String DEFAULT_LANE_MERGE_TIME_PARAM = "default_lane_merge_time";
+	public static final String PROTECTED_BIKE_LANE_COST_BONUS_PARAM = "protected_bike_lane_cost_bonus";
+	public static final String HIGHWAY_COST_MULTIPLIER_PREFIX = "highway_cost_multiplier.";
+	public static final String HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX = "default";
+	public static final double DEFAULT_LANE_CONFLICT_TIME = 10.0;
+	public static final double DEFAULT_LANE_MERGE_TIME = 5.0;
 	private static final double MIN_DISTANCE_SLOPE_ROUND = 10;
 
 	private static boolean USE_CACHE = true;
@@ -105,6 +110,11 @@ public class GeneralRouter implements VehicleRouter {
 	public double laneMergeTime;
 	public String conflictExemptHighwaysValue = "";
 	private Set<String> conflictExemptHighways = Collections.emptySet();
+	private double defaultLaneConflictTime = DEFAULT_LANE_CONFLICT_TIME;
+	private double defaultLaneMergeTime = DEFAULT_LANE_MERGE_TIME;
+	private Map<String, Double> conflictHighwayCostMultipliers = Collections.emptyMap();
+	private double conflictDefaultHighwayCostMultiplier = JunctionConflictConfiguration.DEFAULT_HIGHWAY_COST_MULTIPLIER;
+	private double conflictProtectedBikeLaneCostBonus = JunctionConflictConfiguration.PROTECTED_BIKE_LANE_COST_BONUS;
 	private ConflictCostConfiguration conflictConfiguration = ConflictCostConfiguration.disabled();
 	
 	Map<RouteRegion, Map<IntHolder, Float>>[] evalCache;
@@ -168,12 +178,25 @@ public class GeneralRouter implements VehicleRouter {
 		boolean hasLegacyLaneCosts = params.containsKey(LANE_CONFLICT_TIME)
 				|| params.containsKey(LANE_MERGE_TIME);
 		boolean lowStress = parseSilentBoolean(params.get(LOW_TRAFFIC_STRESS_TOLERANCE), false);
+		defaultLaneConflictTime = params.containsKey(DEFAULT_LANE_CONFLICT_TIME_PARAM)
+				? parseRequiredNonNegativeDouble(params.get(DEFAULT_LANE_CONFLICT_TIME_PARAM),
+						DEFAULT_LANE_CONFLICT_TIME_PARAM)
+				: DEFAULT_LANE_CONFLICT_TIME;
+		defaultLaneMergeTime = params.containsKey(DEFAULT_LANE_MERGE_TIME_PARAM)
+				? parseRequiredNonNegativeDouble(params.get(DEFAULT_LANE_MERGE_TIME_PARAM),
+						DEFAULT_LANE_MERGE_TIME_PARAM)
+				: DEFAULT_LANE_MERGE_TIME;
+		conflictProtectedBikeLaneCostBonus = params.containsKey(PROTECTED_BIKE_LANE_COST_BONUS_PARAM)
+				? parseRequiredNonNegativeDouble(params.get(PROTECTED_BIKE_LANE_COST_BONUS_PARAM),
+						PROTECTED_BIKE_LANE_COST_BONUS_PARAM)
+				: JunctionConflictConfiguration.PROTECTED_BIKE_LANE_COST_BONUS;
+		parseConflictHighwayCostMultipliers(params);
 		if (hasLegacyLaneCosts) {
 			laneConflictTime = parseLaneTimeWeight(params.get(LANE_CONFLICT_TIME));
 			laneMergeTime = parseLaneTimeWeight(params.get(LANE_MERGE_TIME));
 		} else if (lowStress && vulnerableProfile) {
-			laneConflictTime = DEFAULT_LANE_CONFLICT_TIME;
-			laneMergeTime = DEFAULT_LANE_MERGE_TIME;
+			laneConflictTime = defaultLaneConflictTime;
+			laneMergeTime = defaultLaneMergeTime;
 		} else {
 			laneConflictTime = 0;
 			laneMergeTime = 0;
@@ -321,9 +344,66 @@ public class GeneralRouter implements VehicleRouter {
 		}
 	}
 
+	private void parseConflictHighwayCostMultipliers(Map<String, String> params) {
+		Map<String, Double> overrides = new LinkedHashMap<>();
+		double defaultMultiplier = JunctionConflictConfiguration.DEFAULT_HIGHWAY_COST_MULTIPLIER;
+		boolean defaultMultiplierSet = false;
+		for (Entry<String, String> entry : params.entrySet()) {
+			String key = entry.getKey();
+			if (key == null || !key.startsWith(HIGHWAY_COST_MULTIPLIER_PREFIX)) {
+				continue;
+			}
+			String suffix = key.substring(HIGHWAY_COST_MULTIPLIER_PREFIX.length()).trim()
+					.toLowerCase(Locale.ROOT);
+			if (suffix.isEmpty()) {
+				throw new IllegalArgumentException("Empty highway cost multiplier key: " + key);
+			}
+			double value = parseRequiredNonNegativeDouble(entry.getValue(), key);
+			if (HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX.equals(suffix)) {
+				if (defaultMultiplierSet) {
+					throw new IllegalArgumentException(
+							"Duplicate highway cost multiplier for '" + suffix + "'");
+				}
+				defaultMultiplier = value;
+				defaultMultiplierSet = true;
+			} else {
+				if (overrides.containsKey(suffix)) {
+					throw new IllegalArgumentException(
+							"Duplicate highway cost multiplier for '" + suffix + "'");
+				}
+				overrides.put(suffix, value);
+			}
+		}
+		conflictHighwayCostMultipliers = Collections.unmodifiableMap(overrides);
+		conflictDefaultHighwayCostMultiplier = defaultMultiplier;
+	}
+
+	private static double parseRequiredNonNegativeDouble(String value, String key) {
+		if (value == null) {
+			throw new IllegalArgumentException("Missing numeric value for parameter " + key);
+		}
+		String trimmed = value.trim();
+		if (trimmed.isEmpty()) {
+			throw new IllegalArgumentException("Missing numeric value for parameter " + key);
+		}
+		double parsed;
+		try {
+			parsed = Double.parseDouble(trimmed);
+		} catch (NumberFormatException e) {
+			throw new IllegalArgumentException("Invalid numeric value for parameter " + key + ": " + value, e);
+		}
+		if (Double.isNaN(parsed) || Double.isInfinite(parsed) || parsed < 0) {
+			throw new IllegalArgumentException(
+					"Invalid numeric value for parameter " + key + ": " + value);
+		}
+		return parsed;
+	}
+
 	private void updateConflictConfiguration() {
 		conflictConfiguration = new ConflictCostConfiguration(laneConflictTime, laneMergeTime,
-				conflictExemptHighways, isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE);
+				conflictExemptHighways, isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE,
+				conflictHighwayCostMultipliers, conflictDefaultHighwayCostMultiplier,
+				conflictProtectedBikeLaneCostBonus);
 	}
 
 	private static boolean isVulnerableProfile(GeneralRouterProfile profile) {

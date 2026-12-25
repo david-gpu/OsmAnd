@@ -50,6 +50,11 @@ class GeneralRouter : VehicleRouter {
 	private var laneConflictTime = 0.0
 	private var laneMergeTime = 0.0
 	private var conflictExemptHighways: Set<String> = emptySet()
+	private var defaultLaneConflictTime = DEFAULT_LANE_CONFLICT_TIME
+	private var defaultLaneMergeTime = DEFAULT_LANE_MERGE_TIME
+	private var conflictHighwayCostMultipliers: Map<String, Double> = emptyMap()
+	private var conflictDefaultHighwayCostMultiplier = JunctionConflictConfiguration.DEFAULT_HIGHWAY_COST_MULTIPLIER
+	private var conflictProtectedBikeLaneCostBonus = JunctionConflictConfiguration.PROTECTED_BIKE_LANE_COST_BONUS
 	private var conflictConfiguration: ConflictCostConfiguration = ConflictCostConfiguration.disabled()
 
 	private val regionConvert: MutableMap<RouteRegion, MutableMap<Int, Int>> = LinkedHashMap()
@@ -144,12 +149,31 @@ class GeneralRouter : VehicleRouter {
 		val hasLegacyLaneCosts = params.containsKey(LANE_CONFLICT_TIME) ||
 			params.containsKey(LANE_MERGE_TIME)
 		val lowStress = parseSilentBoolean(params[LOW_TRAFFIC_STRESS_TOLERANCE], false)
+		defaultLaneConflictTime = if (params.containsKey(DEFAULT_LANE_CONFLICT_TIME_PARAM)) {
+			parseRequiredNonNegativeDouble(params[DEFAULT_LANE_CONFLICT_TIME_PARAM], DEFAULT_LANE_CONFLICT_TIME_PARAM)
+		} else {
+			DEFAULT_LANE_CONFLICT_TIME
+		}
+		defaultLaneMergeTime = if (params.containsKey(DEFAULT_LANE_MERGE_TIME_PARAM)) {
+			parseRequiredNonNegativeDouble(params[DEFAULT_LANE_MERGE_TIME_PARAM], DEFAULT_LANE_MERGE_TIME_PARAM)
+		} else {
+			DEFAULT_LANE_MERGE_TIME
+		}
+		conflictProtectedBikeLaneCostBonus = if (params.containsKey(PROTECTED_BIKE_LANE_COST_BONUS_PARAM)) {
+			parseRequiredNonNegativeDouble(params[PROTECTED_BIKE_LANE_COST_BONUS_PARAM],
+				PROTECTED_BIKE_LANE_COST_BONUS_PARAM)
+		} else {
+			JunctionConflictConfiguration.PROTECTED_BIKE_LANE_COST_BONUS
+		}
+		val parsedHighwayMultipliers = parseConflictHighwayCostMultipliers(params)
+		conflictHighwayCostMultipliers = parsedHighwayMultipliers.first
+		conflictDefaultHighwayCostMultiplier = parsedHighwayMultipliers.second
 		if (hasLegacyLaneCosts) {
 			laneConflictTime = parseLaneTimeWeight(params[LANE_CONFLICT_TIME])
 			laneMergeTime = parseLaneTimeWeight(params[LANE_MERGE_TIME])
 		} else if (lowStress && vulnerableProfile) {
-			laneConflictTime = DEFAULT_LANE_CONFLICT_TIME
-			laneMergeTime = DEFAULT_LANE_MERGE_TIME
+			laneConflictTime = defaultLaneConflictTime
+			laneMergeTime = defaultLaneMergeTime
 		} else {
 			laneConflictTime = 0.0
 			laneMergeTime = 0.0
@@ -273,7 +297,10 @@ class GeneralRouter : VehicleRouter {
 	private fun updateConflictConfiguration() {
 		conflictConfiguration = ConflictCostConfiguration(
 			laneConflictTime, laneMergeTime, conflictExemptHighways,
-			isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE
+			isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE,
+			highwayCostMultipliers = conflictHighwayCostMultipliers,
+			defaultHighwayCostMultiplier = conflictDefaultHighwayCostMultiplier,
+			protectedBikeLaneCostBonus = conflictProtectedBikeLaneCostBonus
 		)
 	}
 
@@ -1306,8 +1333,13 @@ class GeneralRouter : VehicleRouter {
 		const val LANE_MERGE_TIME = "lane_merge_time"
 		const val LOW_TRAFFIC_STRESS_TOLERANCE = "low_traffic_stress_tolerance"
 		const val CONFLICT_EXEMPT_HIGHWAYS = "conflictExemptHighways"
-		const val DEFAULT_LANE_CONFLICT_TIME = 50.0
-		const val DEFAULT_LANE_MERGE_TIME = 10.0
+		const val DEFAULT_LANE_CONFLICT_TIME_PARAM = "default_lane_conflict_time"
+		const val DEFAULT_LANE_MERGE_TIME_PARAM = "default_lane_merge_time"
+		const val PROTECTED_BIKE_LANE_COST_BONUS_PARAM = "protected_bike_lane_cost_bonus"
+		const val HIGHWAY_COST_MULTIPLIER_PREFIX = "highway_cost_multiplier."
+		const val HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX = "default"
+		const val DEFAULT_LANE_CONFLICT_TIME = 10.0
+		const val DEFAULT_LANE_MERGE_TIME = 5.0
 
 		private const val MIN_DISTANCE_SLOPE_ROUND = 10.0
 
@@ -1343,6 +1375,50 @@ class GeneralRouter : VehicleRouter {
 				return v
 			}
 			return t.toFloat()
+		}
+
+		private fun parseConflictHighwayCostMultipliers(
+			params: Map<String, String>
+		): Pair<Map<String, Double>, Double> {
+			val overrides = LinkedHashMap<String, Double>()
+			var defaultMultiplier = JunctionConflictConfiguration.DEFAULT_HIGHWAY_COST_MULTIPLIER
+			var defaultMultiplierSet = false
+			for ((key, value) in params) {
+				if (!key.startsWith(HIGHWAY_COST_MULTIPLIER_PREFIX)) {
+					continue
+				}
+				val suffix = key.substring(HIGHWAY_COST_MULTIPLIER_PREFIX.length).trim().lowercase()
+				if (suffix.isEmpty()) {
+					throw IllegalArgumentException("Empty highway cost multiplier key: $key")
+				}
+				val parsed = parseRequiredNonNegativeDouble(value, key)
+				if (suffix == HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX) {
+					if (defaultMultiplierSet) {
+						throw IllegalArgumentException("Duplicate highway cost multiplier for '$suffix'")
+					}
+					defaultMultiplier = parsed
+					defaultMultiplierSet = true
+				} else {
+					if (overrides.containsKey(suffix)) {
+						throw IllegalArgumentException("Duplicate highway cost multiplier for '$suffix'")
+					}
+					overrides[suffix] = parsed
+				}
+			}
+			return Pair(overrides, defaultMultiplier)
+		}
+
+		private fun parseRequiredNonNegativeDouble(value: String?, key: String): Double {
+			val trimmed = value?.trim()
+			if (trimmed.isNullOrEmpty()) {
+				throw IllegalArgumentException("Missing numeric value for parameter $key")
+			}
+			val parsed = trimmed.toDoubleOrNull()
+				?: throw IllegalArgumentException("Invalid numeric value for parameter $key: $value")
+			if (parsed.isNaN() || parsed.isInfinite() || parsed < 0) {
+				throw IllegalArgumentException("Invalid numeric value for parameter $key: $value")
+			}
+			return parsed
 		}
 
 		/**

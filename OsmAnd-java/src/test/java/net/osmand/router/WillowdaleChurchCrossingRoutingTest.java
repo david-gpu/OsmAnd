@@ -1,5 +1,6 @@
 package net.osmand.router;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -31,9 +32,12 @@ import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
  *
  * <p>These tests characterize the current routing behavior: with the
  * protected-bike-lane bonus, the steeper highway multipliers, and the
- * right-turn-on-red conflicts on protected pedestrian crossings, the
- * protected Church footway crossing is not selected at low stress, for direct
- * routing, or even when Church Avenue east is forced.</p>
+ * right-turn-on-red conflicts on protected pedestrian crossings, low-stress
+ * routing crosses Willowdale Avenue via the signalized Church Avenue road
+ * intersection instead of the unprotected McKee footway crossing. Direct
+ * routing uses the unprotected Norton Avenue crossing. The protected Church
+ * footway crossing is not selected at low stress, for direct routing, or even
+ * when Church Avenue east is forced.</p>
  */
 public class WillowdaleChurchCrossingRoutingTest {
 
@@ -104,14 +108,14 @@ public class WillowdaleChurchCrossingRoutingTest {
 	}
 
 	@Test
-	public void testLowStressUsesUnprotectedMcKeeFootwayCrossing() throws Exception {
+	public void testLowStressUsesChurchAvenueIntersection() throws Exception {
 		RouteResult route = route(true);
-		assertTrue("Expected the route to use McKee Avenue: " + route.ways,
-				route.ways.contains(MCKEE_WEST) && route.ways.contains(MCKEE_EAST));
-		assertTrue("Expected the unprotected McKee/Willowdale footway crossing: " + route.ways,
-				route.ways.contains(MCKEE_WILLOWDALE_CROSSING));
-		assertFalse("Expected the protected Church/Willowdale crossing not to be used: " + route.ways,
+		assertTrue("Expected the route to use Church Avenue west and east: " + route.ways,
+				route.ways.contains(CHURCH_WEST) && route.ways.contains(CHURCH_EAST));
+		assertFalse("Expected the protected Church/Willowdale footway crossing not to be used: " + route.ways,
 				route.ways.contains(CHURCH_WILLOWDALE_CROSSING));
+		assertFalse("Expected the route not to use the McKee footway crossing: " + route.ways,
+				route.ways.contains(MCKEE_WILLOWDALE_CROSSING));
 	}
 
 	@Test
@@ -126,19 +130,19 @@ public class WillowdaleChurchCrossingRoutingTest {
 	@Test
 	public void testProtectedChurchCrossingNotSelectedForLowStressOrDirect() throws Exception {
 		RouteResult lowStress = route(true);
-		assertFalse("Low-stress should not select the protected Church crossing: " + lowStress.ways,
+		assertFalse("Low-stress should not select the protected Church footway crossing: " + lowStress.ways,
 				lowStress.ways.contains(CHURCH_WILLOWDALE_CROSSING));
-		assertFalse("Low-stress should not use Church Avenue: " + lowStress.ways,
-				lowStress.ways.contains(CHURCH_WEST) || lowStress.ways.contains(CHURCH_EAST));
+		assertTrue("Low-stress should use the Church Avenue road intersection: " + lowStress.ways,
+				lowStress.ways.contains(CHURCH_WEST) && lowStress.ways.contains(CHURCH_EAST));
 		RouteResult direct = route(false);
-		assertFalse("Direct should not select the protected Church crossing: " + direct.ways,
+		assertFalse("Direct should not select the protected Church footway crossing: " + direct.ways,
 				direct.ways.contains(CHURCH_WILLOWDALE_CROSSING));
 		assertFalse("Direct should not use Church Avenue: " + direct.ways,
 				direct.ways.contains(CHURCH_WEST) || direct.ways.contains(CHURCH_EAST));
 	}
 
 	@Test
-	public void testForcedLowStressChurchRouteUsesChurchAvenueEastButIsSlower() throws Exception {
+	public void testForcedLowStressChurchRouteUsesChurchAvenueEast() throws Exception {
 		RouteResult direct = route(true);
 		RouteResult forced = route(true, Arrays.asList(CHURCH_LONGMORE));
 		assertFalse("Forced route should not use the protected Church/Willowdale footway crossing: " + forced.ways,
@@ -147,10 +151,11 @@ public class WillowdaleChurchCrossingRoutingTest {
 				forced.ways.contains(CHURCH_WEST));
 		assertTrue("Forced route should continue east on Church Avenue (way 44521854): " + forced.ways,
 				forced.ways.contains(CHURCH_EAST));
-		assertTrue("Forced Church route should be slower than the direct route at low stress ("
+		assertEquals("Forced Church route should match the low-stress direct distance ("
+				+ forced.distance + " vs " + direct.distance + ")",
+				direct.distance, forced.distance, 1e-3);
+		assertEquals("Forced Church route should match the low-stress direct time ("
 				+ forced.routingTime + " vs " + direct.routingTime + ")",
-				forced.routingTime > direct.routingTime);
-		assertTrue("Forced Church route should take a longer detour (" + forced.distance + " vs " + direct.distance + ")",
-				forced.distance > direct.distance);
+				direct.routingTime, forced.routingTime, 0.05);
 	}
 }

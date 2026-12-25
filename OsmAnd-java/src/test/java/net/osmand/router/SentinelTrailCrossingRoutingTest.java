@@ -99,9 +99,13 @@ public class SentinelTrailCrossingRoutingTest {
 	@Test
 	public void testTrailToSouthboundSentinelWithConflictCostAvoidsForbiddenTurn() throws Exception {
 		List<Long> ways = routeWays(true);
-		assertTrue("Route should still use the trail crossing: " + ways, ways.contains(TRAIL_CROSSING));
+		assertFalse("Route should avoid the protected trail crossing with conflict cost enabled: " + ways,
+				ways.contains(TRAIL_CROSSING));
+		assertTrue("Route should detour through the intersection loop: " + ways,
+				ways.contains(SENTINEL_SOUTHBOUND) && !Collections.disjoint(ways, LOOP_WAYS));
 		assertFalse("Route must not turn directly from the protected trail crossing into southbound Sentinel Road: "
 				+ ways,
-				ways.contains(SENTINEL_SOUTHBOUND) && Collections.disjoint(ways, LOOP_WAYS));
+				ways.contains(TRAIL_CROSSING) && ways.contains(SENTINEL_SOUTHBOUND)
+						&& Collections.disjoint(ways, LOOP_WAYS));
 	}
 }

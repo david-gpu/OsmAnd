@@ -5,8 +5,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -66,8 +68,8 @@ public class ConflictCostConfigurationTest {
 		ConflictCostConfiguration low = builder.build("bicycle", LIMITS, lowStressParams).router
 				.getConflictCostConfiguration();
 		assertNotNull(low);
-		assertEquals(50, low.getLaneConflictTimeSeconds(), 1e-6);
-		assertEquals(10, low.getLaneMergeTimeSeconds(), 1e-6);
+		assertEquals(10, low.getLaneConflictTimeSeconds(), 1e-6);
+		assertEquals(5, low.getLaneMergeTimeSeconds(), 1e-6);
 		assertTrue(low.isEnabled());
 		assertTrue(low.isVulnerableUser());
 		assertTrue(low.isImplicitBicycleLane());
@@ -179,20 +181,177 @@ public class ConflictCostConfigurationTest {
 		assertEquals(1.0, config.getHighwayCostMultiplier(null), 1e-6);
 		assertEquals(1.0, config.getHighwayCostMultiplier("residential"), 1e-6);
 		assertEquals(1.0, config.getHighwayCostMultiplier("unclassified"), 1e-6);
-		assertEquals(3.0, config.getHighwayCostMultiplier("tertiary"), 1e-6);
-		assertEquals(3.0, config.getHighwayCostMultiplier("tertiary_link"), 1e-6);
-		assertEquals(5.0, config.getHighwayCostMultiplier("secondary"), 1e-6);
-		assertEquals(5.0, config.getHighwayCostMultiplier("secondary_link"), 1e-6);
-		assertEquals(10.0, config.getHighwayCostMultiplier("primary"), 1e-6);
-		assertEquals(10.0, config.getHighwayCostMultiplier("primary_link"), 1e-6);
-		assertEquals(20.0, config.getHighwayCostMultiplier("trunk"), 1e-6);
-		assertEquals(20.0, config.getHighwayCostMultiplier("trunk_link"), 1e-6);
-		assertEquals(20.0, config.getHighwayCostMultiplier("motorway"), 1e-6);
-		assertEquals(20.0, config.getHighwayCostMultiplier("motorway_link"), 1e-6);
-		assertEquals(10.0, config.getHighwayCostMultiplier(" PRIMARY "), 1e-6);
-		assertEquals(2.0, config.getHighwayCostMultiplier("residential", true), 1e-6);
-		assertEquals(4.0, config.getHighwayCostMultiplier("tertiary", true), 1e-6);
-		assertEquals(6.0, config.getHighwayCostMultiplier("secondary", true), 1e-6);
-		assertEquals(3.0, config.getHighwayCostMultiplier("tertiary", false), 1e-6);
+		assertEquals(5.0, config.getHighwayCostMultiplier("tertiary"), 1e-6);
+		assertEquals(5.0, config.getHighwayCostMultiplier("tertiary_link"), 1e-6);
+		assertEquals(20.0, config.getHighwayCostMultiplier("secondary"), 1e-6);
+		assertEquals(20.0, config.getHighwayCostMultiplier("secondary_link"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("primary"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("primary_link"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("trunk"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("trunk_link"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("motorway"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("motorway_link"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier(" PRIMARY "), 1e-6);
+		assertEquals(11.0, config.getHighwayCostMultiplier("residential", true), 1e-6);
+		assertEquals(15.0, config.getHighwayCostMultiplier("tertiary", true), 1e-6);
+		assertEquals(30.0, config.getHighwayCostMultiplier("secondary", true), 1e-6);
+		assertEquals(5.0, config.getHighwayCostMultiplier("tertiary", false), 1e-6);
+		assertEquals(10.0, config.getProtectedBikeLaneCostBonus(), 1e-6);
+		assertEquals(1.0, config.getDefaultHighwayCostMultiplier(), 1e-6);
+	}
+
+	@Test
+	public void testConfigurableDefaultLaneTimesWithLowStress() {
+		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
+		Map<String, String> params = new HashMap<>();
+		params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
+		params.put(GeneralRouter.DEFAULT_LANE_CONFLICT_TIME_PARAM, "12.5");
+		params.put(GeneralRouter.DEFAULT_LANE_MERGE_TIME_PARAM, "6.5");
+		ConflictCostConfiguration config = builder.build("bicycle", LIMITS, params).router
+				.getConflictCostConfiguration();
+		assertEquals(12.5, config.getLaneConflictTimeSeconds(), 1e-6);
+		assertEquals(6.5, config.getLaneMergeTimeSeconds(), 1e-6);
+		assertTrue(config.isEnabled());
+	}
+
+	@Test
+	public void testOneKeyDefaultLaneTimeOverrideUsesCompiledDefaultForOther() {
+		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
+		Map<String, String> conflictOnly = new HashMap<>();
+		conflictOnly.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
+		conflictOnly.put(GeneralRouter.DEFAULT_LANE_CONFLICT_TIME_PARAM, "7");
+		ConflictCostConfiguration conflictConfig = builder.build("bicycle", LIMITS, conflictOnly).router
+				.getConflictCostConfiguration();
+		assertEquals(7, conflictConfig.getLaneConflictTimeSeconds(), 1e-6);
+		assertEquals(5, conflictConfig.getLaneMergeTimeSeconds(), 1e-6);
+
+		Map<String, String> mergeOnly = new HashMap<>();
+		mergeOnly.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
+		mergeOnly.put(GeneralRouter.DEFAULT_LANE_MERGE_TIME_PARAM, "7");
+		ConflictCostConfiguration mergeConfig = builder.build("bicycle", LIMITS, mergeOnly).router
+				.getConflictCostConfiguration();
+		assertEquals(10, mergeConfig.getLaneConflictTimeSeconds(), 1e-6);
+		assertEquals(7, mergeConfig.getLaneMergeTimeSeconds(), 1e-6);
+	}
+
+	@Test
+	public void testLegacyLaneTimesTakePrecedenceOverDefaultLaneTimes() {
+		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
+		Map<String, String> params = new HashMap<>();
+		params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
+		params.put(GeneralRouter.LANE_CONFLICT_TIME, "40");
+		params.put(GeneralRouter.LANE_MERGE_TIME, "5");
+		params.put(GeneralRouter.DEFAULT_LANE_CONFLICT_TIME_PARAM, "99");
+		params.put(GeneralRouter.DEFAULT_LANE_MERGE_TIME_PARAM, "88");
+		ConflictCostConfiguration config = builder.build("bicycle", LIMITS, params).router
+				.getConflictCostConfiguration();
+		assertEquals(40, config.getLaneConflictTimeSeconds(), 1e-6);
+		assertEquals(5, config.getLaneMergeTimeSeconds(), 1e-6);
+	}
+
+	@Test
+	public void testLowStressDisabledStillZeroesDefaultLaneTimes() {
+		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
+		Map<String, String> params = new HashMap<>();
+		params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "false");
+		params.put(GeneralRouter.DEFAULT_LANE_CONFLICT_TIME_PARAM, "99");
+		params.put(GeneralRouter.DEFAULT_LANE_MERGE_TIME_PARAM, "88");
+		ConflictCostConfiguration config = builder.build("bicycle", LIMITS, params).router
+				.getConflictCostConfiguration();
+		assertEquals(0, config.getLaneConflictTimeSeconds(), 1e-6);
+		assertEquals(0, config.getLaneMergeTimeSeconds(), 1e-6);
+		assertFalse(config.isEnabled());
+	}
+
+	@Test
+	public void testHighwayMultiplierAndBonusOverridesReachRouter() {
+		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
+		Map<String, String> params = new HashMap<>();
+		params.put("highway_cost_multiplier.tertiary", "100");
+		params.put("highway_cost_multiplier.residential", "7");
+		params.put("highway_cost_multiplier.default", "3");
+		params.put(GeneralRouter.PROTECTED_BIKE_LANE_COST_BONUS_PARAM, "2.5");
+		ConflictCostConfiguration config = builder.build("bicycle", LIMITS, params).router
+				.getConflictCostConfiguration();
+		assertEquals(100.0, config.getHighwayCostMultiplier("tertiary"), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultiplier(" TERTIARY "), 1e-6);
+		assertEquals(7.0, config.getHighwayCostMultiplier("residential"), 1e-6);
+		assertEquals(3.0, config.getHighwayCostMultiplier("unclassified"), 1e-6);
+		assertEquals(3.0, config.getHighwayCostMultiplier(null), 1e-6);
+		assertEquals(20.0, config.getHighwayCostMultiplier("secondary"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("primary"), 1e-6);
+		assertEquals(102.5, config.getHighwayCostMultiplier("tertiary", true), 1e-6);
+		assertEquals(9.5, config.getHighwayCostMultiplier("residential", true), 1e-6);
+		assertEquals(2.5, config.getProtectedBikeLaneCostBonus(), 1e-6);
+		assertEquals(3.0, config.getDefaultHighwayCostMultiplier(), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultipliers().get("tertiary"), 1e-6);
+		assertTrue(config.isAllowedUnprotectedCrossingTurnHighway("residential"));
+		assertTrue(config.isAllowedUnprotectedCrossingTurnHighway("service"));
+		assertTrue(config.isAllowedUnprotectedCrossingTurnHighway("living_street"));
+		assertFalse(config.isAllowedUnprotectedCrossingTurnHighway("tertiary"));
+	}
+
+	@Test
+	public void testInvalidNewRouterParametersThrow() {
+		String[][] invalid = {
+				{ GeneralRouter.DEFAULT_LANE_CONFLICT_TIME_PARAM, "-1" },
+				{ GeneralRouter.DEFAULT_LANE_MERGE_TIME_PARAM, "NaN" },
+				{ GeneralRouter.PROTECTED_BIKE_LANE_COST_BONUS_PARAM, "Infinity" },
+				{ "highway_cost_multiplier.tertiary", "-0.1" },
+				{ "highway_cost_multiplier.tertiary", "not-a-number" },
+				{ "highway_cost_multiplier.", "5" },
+		};
+		RoutingConfiguration.Builder builder = RoutingConfiguration.getDefault();
+		for (String[] entry : invalid) {
+			Map<String, String> params = new HashMap<>();
+			params.put(entry[0], entry[1]);
+			assertIllegalArgument(() -> builder.build("bicycle", LIMITS, params), entry[0]);
+		}
+	}
+
+	@Test
+	public void testConstructorHighwayOverridesAndFallback() {
+		Map<String, Double> overrides = new HashMap<>();
+		overrides.put(" TERTIARY ", 100.0);
+		overrides.put("residential", 7.0);
+		ConflictCostConfiguration config = new ConflictCostConfiguration(30, 20, new HashSet<>(),
+				true, true, overrides, 3.0, 20.0);
+		assertEquals(100.0, config.getHighwayCostMultiplier("tertiary"), 1e-6);
+		assertEquals(7.0, config.getHighwayCostMultiplier("residential"), 1e-6);
+		assertEquals(3.0, config.getHighwayCostMultiplier("unclassified"), 1e-6);
+		assertEquals(3.0, config.getHighwayCostMultiplier(null), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("primary"), 1e-6);
+		assertEquals(120.0, config.getHighwayCostMultiplier("tertiary", true), 1e-6);
+		assertEquals(27.0, config.getHighwayCostMultiplier("residential", true), 1e-6);
+		assertEquals(20.0, config.getProtectedBikeLaneCostBonus(), 1e-6);
+		assertEquals(3.0, config.getDefaultHighwayCostMultiplier(), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultipliers().get("tertiary"), 1e-6);
+	}
+
+	@Test
+	public void testConstructorRejectsInvalidNewValues() {
+		Map<String, Double> negative = new HashMap<>();
+		negative.put("tertiary", -1.0);
+		assertIllegalArgument(() -> new ConflictCostConfiguration(30, 20, new HashSet<>(),
+				false, false, negative, 1.0, 10.0), "tertiary");
+		Map<String, Double> nan = new HashMap<>();
+		nan.put("tertiary", Double.NaN);
+		assertIllegalArgument(() -> new ConflictCostConfiguration(30, 20, new HashSet<>(),
+				false, false, nan, 1.0, 10.0), "tertiary");
+		assertIllegalArgument(() -> new ConflictCostConfiguration(30, 20, new HashSet<>(),
+				false, false, Collections.emptyMap(), -1.0, 10.0), "default highway");
+		assertIllegalArgument(() -> new ConflictCostConfiguration(30, 20, new HashSet<>(),
+				false, false, Collections.emptyMap(), 1.0, Double.POSITIVE_INFINITY),
+				"protected bike lane");
+	}
+
+	private static void assertIllegalArgument(Runnable action, String expectedMessagePart) {
+		try {
+			action.run();
+			fail("Expected IllegalArgumentException containing " + expectedMessagePart);
+		} catch (IllegalArgumentException e) {
+			assertTrue("Message should contain " + expectedMessagePart + " but was: " + e.getMessage(),
+					e.getMessage() != null && e.getMessage().contains(expectedMessagePart));
+		}
 	}
 }

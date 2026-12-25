@@ -1,6 +1,7 @@
 package net.osmand.router;
 
 import java.util.Collections;
+import java.util.Map;
 import java.util.Set;
 
 public class ConflictCostConfiguration extends JunctionConflictConfiguration {
@@ -21,6 +22,25 @@ public class ConflictCostConfiguration extends JunctionConflictConfiguration {
 			double permissiveTurnFactor, double oncomingFactor) {
 		super(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
 				signalizedCrossingFactor, mergeLaneFactor, permissiveTurnFactor, oncomingFactor);
+	}
+
+	public ConflictCostConfiguration(double laneConflictTimeSeconds, double laneMergeTimeSeconds,
+			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane,
+			Map<String, Double> highwayCostMultipliers, double defaultHighwayCostMultiplier,
+			double protectedBikeLaneCostBonus) {
+		super(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
+				highwayCostMultipliers, defaultHighwayCostMultiplier, protectedBikeLaneCostBonus);
+	}
+
+	public ConflictCostConfiguration(double laneConflictTimeSeconds, double laneMergeTimeSeconds,
+			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane,
+			double signalizedCrossingFactor, double mergeLaneFactor,
+			double permissiveTurnFactor, double oncomingFactor,
+			Map<String, Double> highwayCostMultipliers, double defaultHighwayCostMultiplier,
+			double protectedBikeLaneCostBonus) {
+		super(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
+				signalizedCrossingFactor, mergeLaneFactor, permissiveTurnFactor, oncomingFactor,
+				highwayCostMultipliers, defaultHighwayCostMultiplier, protectedBikeLaneCostBonus);
 	}
 
 	public static ConflictCostConfiguration disabled() {

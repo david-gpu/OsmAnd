@@ -2,11 +2,14 @@ package net.osmand.shared.compat;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.Test;
 
@@ -274,23 +277,23 @@ public class JunctionConflictModelCompatTest {
 				vulnerableSpec(SOUTH, 3, 3, true, false, false),
 				vulnerableSpec(WEST, 3, 3, true, false, false));
 
-		assertEquals(7.745966692414834, assertSameVulnerableCostWithTurnLanesAndHighways("protected straight", false,
+		assertEquals(20.0, assertSameVulnerableCostWithTurnLanesAndHighways("protected straight", false,
 				turnLanes, highways, protectedSpecs, 2, 0), DELTA);
-		assertEquals(24.124170293645576, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected straight", false,
+		assertEquals(87.71768915836716, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected straight", false,
 				turnLanes, highways, unprotectedSpecs, 2, 0), DELTA);
-		assertEquals(28.258864434002652, assertSameVulnerableCostWithTurnLanesAndHighways("left-hand unprotected straight",
+		assertEquals(101.93939761691685, assertSameVulnerableCostWithTurnLanesAndHighways("left-hand unprotected straight",
 				true, turnLanes, highways, unprotectedSpecs, 2, 0), DELTA);
-		assertEquals(1.7320508075688772, assertSameVulnerableCostWithTurnLanesAndHighways("protected inner", false,
+		assertEquals(2.23606797749979, assertSameVulnerableCostWithTurnLanesAndHighways("protected inner", false,
 				turnLanes, highways, protectedSpecs, 2, 3), DELTA);
-		assertEquals(14.280344194486014, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected inner", false,
+		assertEquals(49.67023288002548, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected inner", false,
 				turnLanes, highways, unprotectedSpecs, 2, 3), DELTA);
 		assertEquals(0.0, assertSameVulnerableCostWithTurnLanesAndHighways("protected outer", false,
 				turnLanes, highways, protectedSpecs, 2, 1), DELTA);
-		assertEquals(7.0710678118654755, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected outer", false,
+		assertEquals(31.622776601683793, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected outer", false,
 				turnLanes, highways, unprotectedSpecs, 2, 1), DELTA);
-		assertEquals(3.968118785068667, assertSameVulnerableCostWithTurnLanesAndHighways("protected uturn", false,
+		assertEquals(6.708203932499369, assertSameVulnerableCostWithTurnLanesAndHighways("protected uturn", false,
 				turnLanes, highways, protectedSpecs, 2, 2), DELTA);
-		assertEquals(11.039186596934143, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected uturn", false,
+		assertEquals(38.33098053418316, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected uturn", false,
 				turnLanes, highways, unprotectedSpecs, 2, 2), DELTA);
 	}
 
@@ -458,11 +461,122 @@ public class JunctionConflictModelCompatTest {
 				new net.osmand.shared.routing.JunctionConflictModel.NodeContext(Arrays.asList(sharedLegs), false),
 				sharedSouth, sharedNorth);
 
-		assertEquals(4.0, javaCost.getEffectiveLaneConflicts(), DELTA);
+		assertEquals(7.745966692414834, javaCost.getEffectiveLaneConflicts(), DELTA);
 		assertEquals(javaCost.getEffectiveLaneConflicts(), sharedCost.getEffectiveLaneConflicts(), DELTA);
 		assertEquals(javaCost.getLaneConflictSeconds(), sharedCost.getLaneConflictSeconds(), DELTA);
 		assertEquals(javaCost.getLaneMergeSeconds(), sharedCost.getLaneMergeSeconds(), DELTA);
 		assertEquals(javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
+	}
+
+	@Test
+	public void testRouterParameterParsingMatchesBetweenJavaAndShared() {
+		Map<String, String> params = new HashMap<>();
+		params.put(net.osmand.router.GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
+		params.put(net.osmand.router.GeneralRouter.DEFAULT_LANE_CONFLICT_TIME_PARAM, "12.5");
+		params.put(net.osmand.router.GeneralRouter.DEFAULT_LANE_MERGE_TIME_PARAM, "6.5");
+		params.put(net.osmand.router.GeneralRouter.PROTECTED_BIKE_LANE_COST_BONUS_PARAM, "2.5");
+		params.put("highway_cost_multiplier.tertiary", "100");
+		params.put("highway_cost_multiplier.residential", "7");
+		params.put("highway_cost_multiplier.default", "3");
+
+		net.osmand.router.RoutingConfiguration javaConfig =
+				net.osmand.router.RoutingConfiguration.getDefault().build("bicycle",
+						new net.osmand.router.RoutingConfiguration.RoutingMemoryLimits(1, 1),
+						new HashMap<>(params));
+		net.osmand.shared.routing.RoutingConfiguration sharedConfig =
+				net.osmand.shared.routing.RoutingConfiguration.getDefault().build("bicycle",
+						new net.osmand.shared.routing.RoutingConfiguration.RoutingMemoryLimits(1, 1),
+						new HashMap<>(params));
+		net.osmand.router.JunctionConflictConfiguration javaConflict =
+				javaConfig.router.getConflictCostConfiguration();
+		net.osmand.shared.routing.JunctionConflictConfiguration sharedConflict =
+				sharedConfig.router.getConflictCostConfiguration();
+
+		assertEquals(javaConflict.getLaneConflictTimeSeconds(),
+				sharedConflict.getLaneConflictTimeSeconds(), DELTA);
+		assertEquals(javaConflict.getLaneMergeTimeSeconds(),
+				sharedConflict.getLaneMergeTimeSeconds(), DELTA);
+		assertEquals(javaConflict.getProtectedBikeLaneCostBonus(),
+				sharedConflict.getProtectedBikeLaneCostBonus(), DELTA);
+		assertEquals(javaConflict.getDefaultHighwayCostMultiplier(),
+				sharedConflict.getDefaultHighwayCostMultiplier(), DELTA);
+		String[] highways = { null, "motorway", "motorway_link", "trunk", "trunk_link",
+				"primary", "primary_link", "secondary", "secondary_link", "tertiary",
+				"tertiary_link", "residential", "service", "living_street", "unknown" };
+		for (String highway : highways) {
+			assertEquals("multiplier " + highway, javaConflict.getHighwayCostMultiplier(highway),
+					sharedConflict.getHighwayCostMultiplier(highway), DELTA);
+			assertEquals("protected multiplier " + highway,
+					javaConflict.getHighwayCostMultiplier(highway, true),
+					sharedConflict.getHighwayCostMultiplier(highway, true), DELTA);
+			assertEquals("unprotected crossing allowlist " + highway,
+					javaConflict.isAllowedUnprotectedCrossingTurnHighway(highway),
+					sharedConflict.isAllowedUnprotectedCrossingTurnHighway(highway));
+		}
+		assertEquals(102.5, sharedConflict.getHighwayCostMultiplier("tertiary", true), DELTA);
+		assertEquals(9.5, sharedConflict.getHighwayCostMultiplier("residential", true), DELTA);
+		assertEquals(3.0, sharedConflict.getHighwayCostMultiplier(null), DELTA);
+	}
+
+	@Test
+	public void testDefaultRouterConflictConfigurationMatchesBetweenJavaAndShared() {
+		Map<String, String> params = new HashMap<>();
+		params.put(net.osmand.router.GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
+		net.osmand.router.RoutingConfiguration javaConfig =
+				net.osmand.router.RoutingConfiguration.getDefault().build("bicycle",
+						new net.osmand.router.RoutingConfiguration.RoutingMemoryLimits(1, 1),
+						new HashMap<>(params));
+		net.osmand.shared.routing.RoutingConfiguration sharedConfig =
+				net.osmand.shared.routing.RoutingConfiguration.getDefault().build("bicycle",
+						new net.osmand.shared.routing.RoutingConfiguration.RoutingMemoryLimits(1, 1),
+						new HashMap<>(params));
+		net.osmand.router.JunctionConflictConfiguration javaConflict =
+				javaConfig.router.getConflictCostConfiguration();
+		net.osmand.shared.routing.JunctionConflictConfiguration sharedConflict =
+				sharedConfig.router.getConflictCostConfiguration();
+		assertEquals(10.0, javaConflict.getLaneConflictTimeSeconds(), DELTA);
+		assertEquals(10.0, sharedConflict.getLaneConflictTimeSeconds(), DELTA);
+		assertEquals(5.0, javaConflict.getLaneMergeTimeSeconds(), DELTA);
+		assertEquals(5.0, sharedConflict.getLaneMergeTimeSeconds(), DELTA);
+		assertEquals(10.0, javaConflict.getProtectedBikeLaneCostBonus(), DELTA);
+		assertEquals(10.0, sharedConflict.getProtectedBikeLaneCostBonus(), DELTA);
+		String[] highways = { null, "motorway", "trunk", "primary", "secondary", "tertiary",
+				"residential", "unknown" };
+		for (String highway : highways) {
+			assertEquals("multiplier " + highway, javaConflict.getHighwayCostMultiplier(highway),
+					sharedConflict.getHighwayCostMultiplier(highway), DELTA);
+		}
+	}
+
+	@Test
+	public void testInvalidRouterParametersThrowInBothRouters() {
+		String[][] invalid = {
+				{ net.osmand.router.GeneralRouter.DEFAULT_LANE_CONFLICT_TIME_PARAM, "-1" },
+				{ net.osmand.router.GeneralRouter.DEFAULT_LANE_MERGE_TIME_PARAM, "NaN" },
+				{ net.osmand.router.GeneralRouter.PROTECTED_BIKE_LANE_COST_BONUS_PARAM, "Infinity" },
+				{ "highway_cost_multiplier.tertiary", "not-a-number" },
+				{ "highway_cost_multiplier.", "5" },
+		};
+		for (String[] entry : invalid) {
+			Map<String, String> params = new HashMap<>();
+			params.put(entry[0], entry[1]);
+			assertIllegalArgument(() -> net.osmand.router.RoutingConfiguration.getDefault().build("bicycle",
+					new net.osmand.router.RoutingConfiguration.RoutingMemoryLimits(1, 1),
+					new HashMap<>(params)), entry[0]);
+			assertIllegalArgument(() -> net.osmand.shared.routing.RoutingConfiguration.getDefault().build("bicycle",
+					new net.osmand.shared.routing.RoutingConfiguration.RoutingMemoryLimits(1, 1),
+					new HashMap<>(params)), entry[0]);
+		}
+	}
+
+	private static void assertIllegalArgument(Runnable action, String expectedMessagePart) {
+		try {
+			action.run();
+			fail("Expected IllegalArgumentException containing " + expectedMessagePart);
+		} catch (IllegalArgumentException e) {
+			assertTrue("Message should contain " + expectedMessagePart + " but was: " + e.getMessage(),
+					e.getMessage() != null && e.getMessage().contains(expectedMessagePart));
+		}
 	}
 
 }
