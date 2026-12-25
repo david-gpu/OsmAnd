@@ -1044,6 +1044,9 @@ public class BinaryRoutePlanner {
 			}
 			JunctionConflictModel.MovementCost cost = conflictModel.calculateMovementCost(nodeContext,
 					incomingForCost, outgoingForCost, reverseWaySearch);
+			if (Double.isInfinite(cost.getTotalSeconds())) {
+				return;
+			}
 			movementCost = (float) cost.getTotalSeconds();
 		}
 		processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment,

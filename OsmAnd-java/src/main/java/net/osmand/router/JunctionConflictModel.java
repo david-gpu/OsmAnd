@@ -64,6 +64,13 @@ public class JunctionConflictModel {
 			new MovementQuery(RelDir.OUTER, Turn.RIGHT, RelDir.FRONT)
 	};
 
+	private static final MovementQuery[] QUERIES_STRAIGHT_PROTECTED_NON_MOTOR = {
+			new MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
+			new MovementQuery(RelDir.OUTER, Turn.RIGHT, RelDir.FRONT),
+			new MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER),
+			new MovementQuery(RelDir.OUTER, Turn.STRAIGHT, RelDir.INNER)
+	};
+
 	private static final MovementQuery[] QUERIES_STRAIGHT_UNPROTECTED = {
 			new MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
 			new MovementQuery(RelDir.OUTER, Turn.RIGHT, RelDir.FRONT),
@@ -321,6 +328,10 @@ public class JunctionConflictModel {
 			return new MovementCost(movementType, 0, 0, 0, 0, 0, 0);
 		}
 
+		public static MovementCost forbidden(MovementType movementType) {
+			return new MovementCost(movementType, 0, 0, 0, 0.0, 0.0, 0.0, Double.POSITIVE_INFINITY);
+		}
+
 		public MovementType getMovementType() {
 			return movementType;
 		}
@@ -527,9 +538,13 @@ public class JunctionConflictModel {
 			MovementType movementType) {
 		boolean leftSide = node.isLeftSideNavigation();
 		Map<RelDir, List<Leg>> sectors = buildSectors(node, incoming);
+		if (isForbiddenCrossingTurn(sectors, incoming, outgoing, movementType)) {
+			return MovementCost.forbidden(movementType);
+		}
 		Map<Leg, List<Lane>> laneCache = new IdentityHashMap<>();
+		boolean nonMotorStraightCrossing = !incoming.isMotor() && !outgoing.isMotor();
 		LaneConflictCount laneConflictCounts = laneConflictCount(sectors, leftSide, laneCache, movementType,
-				incoming.isProtectedApproach());
+				incoming.isProtectedApproach(), nonMotorStraightCrossing);
 		int laneConflicts = laneConflictCounts.laneConflicts;
 		double weightedLaneConflicts = laneConflictCounts.weightedLaneConflicts;
 		int[] mergeCounts = movementMergeCounts(incoming, outgoing, movementType, leftSide, laneCache);
@@ -546,10 +561,43 @@ public class JunctionConflictModel {
 				weightedLaneConflicts, laneConflictSeconds, laneMergeSeconds, totalSeconds);
 	}
 
-	private static MovementQuery[] getConflictQueries(MovementType movementType, boolean protectedApproach) {
+	private boolean isForbiddenCrossingTurn(Map<RelDir, List<Leg>> sectors, Leg incoming, Leg outgoing,
+			MovementType movementType) {
+		if (movementType != MovementType.INNER_TURN && movementType != MovementType.OUTER_TURN) {
+			return false;
+		}
+		if (incoming.isMotor() || !outgoing.isMotor()) {
+			return false;
+		}
+		if (incoming.isProtectedApproach()) {
+			return true;
+		}
+		boolean hasMotorLeg = false;
+		for (RelDir dir : new RelDir[] { RelDir.INNER, RelDir.OUTER }) {
+			List<Leg> legs = sectors.get(dir);
+			if (legs == null) {
+				continue;
+			}
+			for (Leg leg : legs) {
+				if (leg.isMotor()) {
+					hasMotorLeg = true;
+					if (!configuration.isAllowedUnprotectedCrossingTurnHighway(leg.getHighway())) {
+						return true;
+					}
+				}
+			}
+		}
+		return !hasMotorLeg;
+	}
+
+	private static MovementQuery[] getConflictQueries(MovementType movementType, boolean protectedApproach,
+			boolean nonMotorStraightCrossing) {
 		switch (movementType) {
 			case STRAIGHT:
-				return protectedApproach ? QUERIES_STRAIGHT_PROTECTED : QUERIES_STRAIGHT_UNPROTECTED;
+				if (protectedApproach) {
+					return nonMotorStraightCrossing ? QUERIES_STRAIGHT_PROTECTED_NON_MOTOR : QUERIES_STRAIGHT_PROTECTED;
+				}
+				return QUERIES_STRAIGHT_UNPROTECTED;
 			case INNER_TURN:
 				return protectedApproach ? QUERIES_INNER_PROTECTED : QUERIES_INNER_UNPROTECTED;
 			case UTURN:
@@ -587,7 +635,8 @@ public class JunctionConflictModel {
 	}
 
 	private LaneConflictCount laneConflictCount(Map<RelDir, List<Leg>> sectors, boolean leftSide,
-			Map<Leg, List<Lane>> laneCache, MovementType movementType, boolean protectedApproach) {
+			Map<Leg, List<Lane>> laneCache, MovementType movementType, boolean protectedApproach,
+			boolean nonMotorStraightCrossing) {
 		LaneConflictCount count = new LaneConflictCount();
 		if (movementType == MovementType.OUTER_TURN) {
 			if (!protectedApproach) {
@@ -601,7 +650,7 @@ public class JunctionConflictModel {
 				return count;
 			}
 		}
-		for (MovementQuery query : getConflictQueries(movementType, protectedApproach)) {
+		for (MovementQuery query : getConflictQueries(movementType, protectedApproach, nonMotorStraightCrossing)) {
 			count.add(countLaneConflictsForQuery(sectors, leftSide, laneCache, query));
 		}
 		return count;

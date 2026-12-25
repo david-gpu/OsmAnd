@@ -72,7 +72,7 @@ public class JunctionConflictModelCompatTest {
 		return new double[] { bearing, incoming, outgoing, motor ? 1 : 0, protectedApproach ? 1 : 0 };
 	}
 
-	private void assertSameVulnerableCost(String label, List<double[]> legSpecs, int incomingIndex,
+	private MovementCost assertSameVulnerableCost(String label, List<double[]> legSpecs, int incomingIndex,
 			int outgoingIndex) {
 		net.osmand.router.JunctionConflictModel.Leg[] javaLegs = new net.osmand.router.JunctionConflictModel.Leg[legSpecs
 				.size()];
@@ -107,6 +107,7 @@ public class JunctionConflictModelCompatTest {
 				sharedCost.getEffectiveLaneConflicts(), DELTA);
 		assertEquals(label + " laneMerges", javaCost.getLaneMerges(), sharedCost.getLaneMerges());
 		assertEquals(label + " totalSeconds", javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
+		return javaCost;
 	}
 
 	private static double[] vulnerableSpec(double bearing, int incoming, int outgoing, boolean motor,
@@ -123,11 +124,47 @@ public class JunctionConflictModelCompatTest {
 				vulnerableSpec(SOUTH, 1, 0, true, false, false),
 				vulnerableSpec(WEST, 1, 1, false, false, true)), 3, 1);
 
-		assertSameVulnerableCost("trail to road inner merge", Arrays.asList(
-				vulnerableSpec(NORTH, 1, 0, true, false, false),
-				vulnerableSpec(EAST, 1, 1, false, false, true),
-				vulnerableSpec(SOUTH, 0, 2, true, false, false),
-				vulnerableSpec(WEST, 1, 1, false, false, false)), 1, 2);
+		MovementCost forbiddenTrailTurn = assertSameVulnerableCost("protected trail to road inner turn forbidden",
+				Arrays.asList(
+						vulnerableSpec(NORTH, 1, 0, true, false, false),
+						vulnerableSpec(EAST, 1, 1, false, false, true),
+						vulnerableSpec(SOUTH, 0, 2, true, false, false),
+						vulnerableSpec(WEST, 1, 1, false, false, false)), 1, 2);
+		assertTrue(Double.isInfinite(forbiddenTrailTurn.getTotalSeconds()));
+
+		MovementCost protectedCrossing = assertSameVulnerableCost("protected non-motor straight crossing",
+				Arrays.asList(
+						vulnerableSpec(NORTH, 3, 3, true, false, false),
+						vulnerableSpec(EAST, 1, 1, false, false, false),
+						vulnerableSpec(SOUTH, 3, 3, true, false, false),
+						vulnerableSpec(WEST, 1, 1, false, false, true)), 3, 1);
+		assertEquals(2, protectedCrossing.getLaneConflicts());
+		assertEquals(2.0, protectedCrossing.getEffectiveLaneConflicts(), DELTA);
+		assertEquals(60, protectedCrossing.getTotalSeconds(), DELTA);
+
+		String[] crossingTurnLanes = { "Left|Through|Right", "Left|Through|Right", "Left|Through|Right",
+				"Left|Through|Right" };
+		List<double[]> crossingTurnSpecs = Arrays.asList(
+				vulnerableSpec(NORTH, 1, 1, false, false, false),
+				vulnerableSpec(EAST, 3, 3, true, false, false),
+				vulnerableSpec(SOUTH, 1, 1, false, false, false),
+				vulnerableSpec(WEST, 3, 3, true, false, false));
+		String[] residentialHighways = { null, "residential", null, "residential" };
+		assertEquals(1.0, assertSameVulnerableCostWithTurnLanesAndHighways(
+				"unprotected residential crossing outer turn", false, crossingTurnLanes, residentialHighways,
+				crossingTurnSpecs, 2, 1), DELTA);
+		String[] tertiaryHighways = { null, "tertiary", null, "tertiary" };
+		assertEquals(0.0, assertSameVulnerableCostWithTurnLanesAndHighways(
+				"unprotected tertiary crossing outer turn forbidden", false, crossingTurnLanes, tertiaryHighways,
+				crossingTurnSpecs, 2, 1), DELTA);
+		List<double[]> protectedCrossingTurnSpecs = Arrays.asList(
+				vulnerableSpec(NORTH, 1, 1, false, false, false),
+				vulnerableSpec(EAST, 3, 3, true, false, false),
+				vulnerableSpec(SOUTH, 1, 1, false, false, true),
+				vulnerableSpec(WEST, 3, 3, true, false, false));
+		assertEquals(0.0, assertSameVulnerableCostWithTurnLanesAndHighways(
+				"protected residential crossing outer turn forbidden", false, crossingTurnLanes,
+				residentialHighways, protectedCrossingTurnSpecs, 2, 1), DELTA);
 
 		assertSameVulnerableCost("protected left on multi-lane road", Arrays.asList(
 				vulnerableSpec(NORTH, 3, 3, true, false, false),

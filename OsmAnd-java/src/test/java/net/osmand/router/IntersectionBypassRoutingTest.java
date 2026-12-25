@@ -21,9 +21,9 @@ import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
 
 /**
  * A cyclist riding straight through a signalized intersection should not detour
- * onto an offset signalized pedestrian crossing. The crossing itself is
- * conflict-exempt, so without meaningful turn and footway costs it can be
- * cheaper than staying on the road.
+ * onto an offset signalized pedestrian crossing. Protected pedestrian crossings
+ * conservatively charge right-turn-on-red conflicts, so the low-stress route
+ * stays on the road instead of using the crossing as a conflict-exempt bypass.
  */
 public class IntersectionBypassRoutingTest {
 
@@ -94,10 +94,9 @@ public class IntersectionBypassRoutingTest {
 	}
 
 	@Test
-	public void testLowStressUsesProtectedCrossingToAvoidIntersection() throws Exception {
+	public void testLowStressStaysOnMainStreetBecauseProtectedCrossingIsNotConflictExempt() throws Exception {
 		RouteResult route = route(true, true);
-		assertTrue("Low-stress route should use the protected crossing: " + route.ways,
-				route.ways.contains(PEDESTRIAN_CROSSING));
+		assertStaysOnMainStreet(route);
 	}
 
 	@Test

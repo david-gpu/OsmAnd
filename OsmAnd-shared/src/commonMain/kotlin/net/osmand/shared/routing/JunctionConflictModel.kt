@@ -97,6 +97,12 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 		return if (protectedBikeLane) base + PROTECTED_BIKE_LANE_COST_BONUS else base
 	}
 
+	fun isAllowedUnprotectedCrossingTurnHighway(highway: String?): Boolean =
+		when (highway?.trim()?.lowercase()) {
+			"residential", "service", "living_street" -> true
+			else -> false
+		}
+
 	companion object {
 		const val DEFAULT_SIGNALIZED_CROSSING_FACTOR = 0.4
 		const val DEFAULT_MERGE_LANE_FACTOR = 0.75
@@ -295,6 +301,9 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		companion object {
 			fun zero(movementType: MovementType): MovementCost =
 				MovementCost(movementType, 0, 0, 0, 0.0, 0.0, 0.0)
+
+			fun forbidden(movementType: MovementType): MovementCost =
+				MovementCost(movementType, 0, 0, 0, 0.0, 0.0, 0.0, Double.POSITIVE_INFINITY)
 		}
 	}
 
@@ -338,6 +347,13 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 	private val queriesStraightProtected = listOf(
 		MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
 		MovementQuery(RelDir.OUTER, Turn.RIGHT, RelDir.FRONT)
+	)
+
+	private val queriesStraightProtectedNonMotor = listOf(
+		MovementQuery(RelDir.FRONT, Turn.LEFT, RelDir.OUTER),
+		MovementQuery(RelDir.OUTER, Turn.RIGHT, RelDir.FRONT),
+		MovementQuery(RelDir.INNER, Turn.STRAIGHT, RelDir.OUTER),
+		MovementQuery(RelDir.OUTER, Turn.STRAIGHT, RelDir.INNER)
 	)
 
 	private val queriesStraightUnprotected = listOf(
@@ -493,9 +509,13 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 	): MovementCost {
 		val leftSide = node.leftSideNavigation
 		val sectors = buildSectors(node, incoming)
+		if (isForbiddenCrossingTurn(sectors, incoming, outgoing, movementType)) {
+			return MovementCost.forbidden(movementType)
+		}
 		val laneCache = HashMap<Leg, List<Lane>>()
+		val nonMotorStraightCrossing = !incoming.motor && !outgoing.motor
 		val laneConflictCounts = laneConflictCount(sectors, leftSide, laneCache, movementType,
-			incoming.isProtectedApproach())
+			incoming.isProtectedApproach(), nonMotorStraightCrossing)
 		val laneConflicts = laneConflictCounts.laneConflicts
 		val weightedLaneConflicts = laneConflictCounts.weightedLaneConflicts
 		val mergeCounts = movementMergeCounts(incoming, outgoing, movementType, leftSide, laneCache)
@@ -513,13 +533,44 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		)
 	}
 
-	private fun getConflictQueries(movementType: MovementType, protectedApproach: Boolean): List<MovementQuery> =
-		when (movementType) {
-			MovementType.STRAIGHT -> if (protectedApproach) queriesStraightProtected else queriesStraightUnprotected
-			MovementType.INNER_TURN -> if (protectedApproach) queriesInnerProtected else queriesInnerUnprotected
-			MovementType.UTURN -> if (protectedApproach) queriesUTurnProtected else queriesUTurnUnprotected
-			MovementType.OUTER_TURN -> queriesOuter
+	private fun isForbiddenCrossingTurn(
+		sectors: Map<RelDir, MutableList<Leg>>, incoming: Leg, outgoing: Leg, movementType: MovementType
+	): Boolean {
+		if (movementType != MovementType.INNER_TURN && movementType != MovementType.OUTER_TURN) {
+			return false
 		}
+		if (incoming.motor || !outgoing.motor) {
+			return false
+		}
+		if (incoming.isProtectedApproach()) {
+			return true
+		}
+		var hasMotorLeg = false
+		for (dir in listOf(RelDir.INNER, RelDir.OUTER)) {
+			for (leg in sectors[dir].orEmpty()) {
+				if (leg.motor) {
+					hasMotorLeg = true
+					if (!configuration.isAllowedUnprotectedCrossingTurnHighway(leg.highway)) {
+						return true
+					}
+				}
+			}
+		}
+		return !hasMotorLeg
+	}
+
+	private fun getConflictQueries(
+		movementType: MovementType, protectedApproach: Boolean, nonMotorStraightCrossing: Boolean
+	): List<MovementQuery> = when (movementType) {
+		MovementType.STRAIGHT -> when {
+			!protectedApproach -> queriesStraightUnprotected
+			nonMotorStraightCrossing -> queriesStraightProtectedNonMotor
+			else -> queriesStraightProtected
+		}
+		MovementType.INNER_TURN -> if (protectedApproach) queriesInnerProtected else queriesInnerUnprotected
+		MovementType.UTURN -> if (protectedApproach) queriesUTurnProtected else queriesUTurnUnprotected
+		MovementType.OUTER_TURN -> queriesOuter
+	}
 
 	private fun buildSectors(node: NodeContext, incoming: Leg): Map<RelDir, MutableList<Leg>> {
 		val sectors = HashMap<RelDir, MutableList<Leg>>()
@@ -549,7 +600,8 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 
 	private fun laneConflictCount(
 		sectors: Map<RelDir, MutableList<Leg>>, leftSide: Boolean,
-		laneCache: MutableMap<Leg, List<Lane>>, movementType: MovementType, protectedApproach: Boolean
+		laneCache: MutableMap<Leg, List<Lane>>, movementType: MovementType, protectedApproach: Boolean,
+		nonMotorStraightCrossing: Boolean
 	): LaneConflictCount {
 		val count = LaneConflictCount()
 		if (movementType == MovementType.OUTER_TURN) {
@@ -564,7 +616,7 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 				return count
 			}
 		}
-		for (query in getConflictQueries(movementType, protectedApproach)) {
+		for (query in getConflictQueries(movementType, protectedApproach, nonMotorStraightCrossing)) {
 			count.add(countLaneConflictsForQuery(sectors, leftSide, laneCache, query))
 		}
 		return count

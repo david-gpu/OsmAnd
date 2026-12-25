@@ -966,6 +966,9 @@ class BinaryRoutePlanner {
 			val cost = conflictModel.calculateMovementCost(
 				nodeContext, incomingForCost, outgoingForCost, reverseWaySearch
 			)
+			if (cost.totalSeconds.isInfinite()) {
+				return
+			}
 			movementCost = cost.totalSeconds.toFloat()
 		}
 		processOneRoadIntersection(

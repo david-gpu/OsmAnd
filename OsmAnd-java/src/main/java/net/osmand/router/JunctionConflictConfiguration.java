@@ -184,4 +184,18 @@ public class JunctionConflictConfiguration {
 		double base = getHighwayCostMultiplier(highway);
 		return protectedBikeLane ? base + PROTECTED_BIKE_LANE_COST_BONUS : base;
 	}
+
+	public boolean isAllowedUnprotectedCrossingTurnHighway(String highway) {
+		if (highway == null) {
+			return false;
+		}
+		switch (highway.trim().toLowerCase(Locale.ROOT)) {
+			case "residential":
+			case "service":
+			case "living_street":
+				return true;
+			default:
+				return false;
+		}
+	}
 }

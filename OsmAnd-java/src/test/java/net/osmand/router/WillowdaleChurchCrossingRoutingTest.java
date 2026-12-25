@@ -30,9 +30,10 @@ import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
  * signals.</p>
  *
  * <p>These tests characterize the current routing behavior: with the
- * protected-bike-lane bonus and the steeper highway multipliers, the
- * protected Church crossing is not selected at low stress or for direct
- * routing, but can be reached when forced.</p>
+ * protected-bike-lane bonus, the steeper highway multipliers, and the
+ * right-turn-on-red conflicts on protected pedestrian crossings, the
+ * protected Church footway crossing is not selected at low stress, for direct
+ * routing, or even when Church Avenue east is forced.</p>
  */
 public class WillowdaleChurchCrossingRoutingTest {
 
@@ -140,8 +141,10 @@ public class WillowdaleChurchCrossingRoutingTest {
 	public void testForcedLowStressChurchRouteUsesChurchAvenueEastButIsSlower() throws Exception {
 		RouteResult direct = route(true);
 		RouteResult forced = route(true, Arrays.asList(CHURCH_LONGMORE));
-		assertTrue("Forced route should use the protected Church/Willowdale crossing: " + forced.ways,
+		assertFalse("Forced route should not use the protected Church/Willowdale footway crossing: " + forced.ways,
 				forced.ways.contains(CHURCH_WILLOWDALE_CROSSING));
+		assertTrue("Forced route should use Church Avenue west (way 1445381363): " + forced.ways,
+				forced.ways.contains(CHURCH_WEST));
 		assertTrue("Forced route should continue east on Church Avenue (way 44521854): " + forced.ways,
 				forced.ways.contains(CHURCH_EAST));
 		assertTrue("Forced Church route should be slower than the direct route at low stress ("
