@@ -18,25 +18,23 @@ private fun normalizeConflictAngle360(angle: Double): Double {
 }
 
 open class JunctionConflictConfiguration @JvmOverloads constructor(
-	laneTimeSeconds: Double,
-	laneChangeTimeSeconds: Double,
+	laneConflictTimeSeconds: Double,
+	laneMergeTimeSeconds: Double,
 	exemptHighways: Set<String>?,
 	vulnerableUser: Boolean = false,
 	implicitBicycleLane: Boolean = false,
-	trafficStressTolerance: Double = DEFAULT_TRAFFIC_STRESS_TOLERANCE,
 	signalizedCrossingFactor: Double = DEFAULT_SIGNALIZED_CROSSING_FACTOR,
 	mergeLaneFactor: Double = DEFAULT_MERGE_LANE_FACTOR,
 	permissiveTurnFactor: Double = DEFAULT_PERMISSIVE_TURN_FACTOR,
 	oncomingFactor: Double = DEFAULT_ONCOMING_FACTOR
 ) {
 
-	private val laneTimeSecondsValue: Double = sanitizeWeight(laneTimeSeconds)
-	private val laneChangeTimeSecondsValue: Double = sanitizeWeight(laneChangeTimeSeconds)
+	private val laneConflictTimeSecondsValue: Double = sanitizeWeight(laneConflictTimeSeconds)
+	private val laneMergeTimeSecondsValue: Double = sanitizeWeight(laneMergeTimeSeconds)
 	private val exemptHighwaysValue: Set<String>
 	private val exemptHighwaysLowerCase: Set<String>
 	private val vulnerableUserValue: Boolean = vulnerableUser
 	private val implicitBicycleLaneValue: Boolean = vulnerableUser && implicitBicycleLane
-	private val trafficStressToleranceValue: Double = sanitizeTolerance(trafficStressTolerance)
 	private val signalizedCrossingFactorValue: Double =
 		sanitizeFactor(signalizedCrossingFactor, DEFAULT_SIGNALIZED_CROSSING_FACTOR)
 	private val mergeLaneFactorValue: Double = sanitizeFactor(mergeLaneFactor, DEFAULT_MERGE_LANE_FACTOR)
@@ -58,25 +56,15 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 		this.exemptHighwaysLowerCase = lower
 	}
 
-	fun getLaneTimeSeconds(): Double = laneTimeSecondsValue
+	fun getLaneConflictTimeSeconds(): Double = laneConflictTimeSecondsValue
 
-	fun getLaneChangeTimeSeconds(): Double = laneChangeTimeSecondsValue
-
-	fun getLaneTime(): Double = laneTimeSecondsValue
-
-	fun getLaneChangeTime(): Double = laneChangeTimeSecondsValue
-
-	fun getConflictLaneTimeSeconds(): Double = laneTimeSecondsValue
-
-	fun getConflictLaneChangeTimeSeconds(): Double = laneChangeTimeSecondsValue
+	fun getLaneMergeTimeSeconds(): Double = laneMergeTimeSecondsValue
 
 	fun getExemptHighways(): Set<String> = exemptHighwaysValue
 
 	fun isVulnerableUser(): Boolean = vulnerableUserValue
 
 	fun isImplicitBicycleLane(): Boolean = implicitBicycleLaneValue
-
-	fun getTrafficStressTolerance(): Double = trafficStressToleranceValue
 
 	fun getSignalizedCrossingFactor(): Double = signalizedCrossingFactorValue
 
@@ -86,15 +74,7 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 
 	fun getOncomingFactor(): Double = oncomingFactorValue
 
-	fun getVulnerableDangerMultiplier(): Double {
-		if (!vulnerableUserValue) {
-			return 1.0
-		}
-		// 0 -> 2.0 (low-stress), 50 -> 1.0 (balanced), 100 -> 0.0 (direct)
-		return maxOf(0.0, 2.0 - trafficStressToleranceValue / 50.0)
-	}
-
-	fun isEnabled(): Boolean = laneTimeSecondsValue > 0 || laneChangeTimeSecondsValue > 0
+	fun isEnabled(): Boolean = laneConflictTimeSecondsValue > 0 || laneMergeTimeSecondsValue > 0
 
 	fun isExemptHighway(highway: String?): Boolean =
 		highway != null && exemptHighwaysLowerCase.contains(highway.trim().lowercase())
@@ -104,12 +84,17 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 	fun getHighwayCostMultiplier(highway: String?): Double {
 		val normalized = highway?.trim()?.lowercase() ?: return DEFAULT_HIGHWAY_COST_MULTIPLIER
 		return when (normalized) {
-			"motorway", "motorway_link", "trunk", "trunk_link" -> 5.0
-			"primary", "primary_link" -> 4.0
-			"secondary", "secondary_link" -> 3.0
-			"tertiary", "tertiary_link" -> 1.5
+			"motorway", "motorway_link", "trunk", "trunk_link" -> 20.0
+			"primary", "primary_link" -> 10.0
+			"secondary", "secondary_link" -> 5.0
+			"tertiary", "tertiary_link" -> 3.0
 			else -> DEFAULT_HIGHWAY_COST_MULTIPLIER
 		}
+	}
+
+	fun getHighwayCostMultiplier(highway: String?, protectedBikeLane: Boolean): Double {
+		val base = getHighwayCostMultiplier(highway)
+		return if (protectedBikeLane) base + PROTECTED_BIKE_LANE_COST_BONUS else base
 	}
 
 	companion object {
@@ -117,8 +102,8 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 		const val DEFAULT_MERGE_LANE_FACTOR = 0.75
 		const val DEFAULT_PERMISSIVE_TURN_FACTOR = 0.75
 		const val DEFAULT_ONCOMING_FACTOR = 1.0
-		const val DEFAULT_TRAFFIC_STRESS_TOLERANCE = 50.0
 		const val DEFAULT_HIGHWAY_COST_MULTIPLIER = 1.0
+		const val PROTECTED_BIKE_LANE_COST_BONUS = 1.0
 
 		fun disabled(): JunctionConflictConfiguration = JunctionConflictConfiguration(0.0, 0.0, emptySet())
 
@@ -136,10 +121,6 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 		private fun sanitizeWeight(value: Double): Double =
 			if (value.isNaN() || value.isInfinite() || value < 0) 0.0 else value
 
-		private fun sanitizeTolerance(value: Double): Double =
-			if (value.isNaN() || value.isInfinite()) DEFAULT_TRAFFIC_STRESS_TOLERANCE
-			else maxOf(0.0, minOf(100.0, value))
-
 		private fun sanitizeFactor(value: Double, fallback: Double): Double =
 			if (value.isNaN() || value.isInfinite()) fallback
 			else maxOf(0.0, minOf(1.0, value))
@@ -150,18 +131,17 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 }
 
 class ConflictCostConfiguration @JvmOverloads constructor(
-	laneTimeSeconds: Double,
-	laneChangeTimeSeconds: Double,
+	laneConflictTimeSeconds: Double,
+	laneMergeTimeSeconds: Double,
 	exemptHighways: Set<String>?,
 	vulnerableUser: Boolean = false,
 	implicitBicycleLane: Boolean = false,
-	trafficStressTolerance: Double = JunctionConflictConfiguration.DEFAULT_TRAFFIC_STRESS_TOLERANCE,
 	signalizedCrossingFactor: Double = JunctionConflictConfiguration.DEFAULT_SIGNALIZED_CROSSING_FACTOR,
 	mergeLaneFactor: Double = JunctionConflictConfiguration.DEFAULT_MERGE_LANE_FACTOR,
 	permissiveTurnFactor: Double = JunctionConflictConfiguration.DEFAULT_PERMISSIVE_TURN_FACTOR,
 	oncomingFactor: Double = JunctionConflictConfiguration.DEFAULT_ONCOMING_FACTOR
-) : JunctionConflictConfiguration(laneTimeSeconds, laneChangeTimeSeconds, exemptHighways, vulnerableUser,
-	implicitBicycleLane, trafficStressTolerance, signalizedCrossingFactor, mergeLaneFactor,
+) : JunctionConflictConfiguration(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser,
+	implicitBicycleLane, signalizedCrossingFactor, mergeLaneFactor,
 	permissiveTurnFactor, oncomingFactor) {
 
 	companion object {
@@ -200,7 +180,8 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		val incomingTurnLanes: String?,
 		val vehicleSignal: Boolean,
 		val crossingSignal: Boolean,
-		val highway: String?
+		val highway: String?,
+		val protectedBikeLane: Boolean = false
 	) {
 		val bearing: Double = KMapUtils.alignAngleDifference(bearing)
 		val incomingLanes: Int = maxOf(0, incomingLanes)
@@ -242,6 +223,13 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 
 		constructor(
 			bearing: Double, incomingLanes: Int, outgoingLanes: Int, motor: Boolean,
+			incomingTurnLanes: String?, protectedApproach: Boolean, highway: String?,
+			protectedBikeLane: Boolean
+		) : this(0L, 0, 0, bearing, incomingLanes, outgoingLanes, motor, incomingTurnLanes, protectedApproach,
+			protectedApproach, highway, protectedBikeLane)
+
+		constructor(
+			bearing: Double, incomingLanes: Int, outgoingLanes: Int, motor: Boolean,
 			incomingTurnLanes: String?, vehicleSignal: Boolean, crossingSignal: Boolean
 		) : this(0L, 0, 0, bearing, incomingLanes, outgoingLanes, motor, incomingTurnLanes, vehicleSignal,
 			crossingSignal, null)
@@ -252,7 +240,7 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		) : this(0L, 0, 0, bearing, incomingLanes, outgoingLanes, motor, incomingTurnLanes, vehicleSignal,
 			crossingSignal, highway)
 
-		val conflictIncomingLanes: Int
+		val incomingLaneConflicts: Int
 			get() = if (motor) incomingLanes else 0
 
 		fun isVehicleSignal(): Boolean = vehicleSignal
@@ -276,33 +264,33 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 
 	class MovementCost(
 		val movementType: MovementType,
-		val conflictLanes: Int,
-		val approachLaneChanges: Int,
-		val outgoingLaneChanges: Int,
-		val effectiveConflictLanes: Double,
-		val conflictSeconds: Double,
-		val laneChangeSeconds: Double,
+		val laneConflicts: Int,
+		val approachLaneMerges: Int,
+		val outgoingLaneMerges: Int,
+		val effectiveLaneConflicts: Double,
+		val laneConflictSeconds: Double,
+		val laneMergeSeconds: Double,
 		val totalSeconds: Double
 	) {
 		constructor(
 			movementType: MovementType,
-			conflictLanes: Int,
-			approachLaneChanges: Int,
-			outgoingLaneChanges: Int,
-			conflictSeconds: Double,
-			laneChangeSeconds: Double,
+			laneConflicts: Int,
+			approachLaneMerges: Int,
+			outgoingLaneMerges: Int,
+			laneConflictSeconds: Double,
+			laneMergeSeconds: Double,
 			totalSeconds: Double
-		) : this(movementType, conflictLanes, approachLaneChanges, outgoingLaneChanges,
-			conflictLanes.toDouble(), conflictSeconds, laneChangeSeconds, totalSeconds)
+		) : this(movementType, laneConflicts, approachLaneMerges, outgoingLaneMerges,
+			laneConflicts.toDouble(), laneConflictSeconds, laneMergeSeconds, totalSeconds)
 
-		val laneChanges: Int
-			get() = approachLaneChanges + outgoingLaneChanges
+		val laneMerges: Int
+			get() = approachLaneMerges + outgoingLaneMerges
 
 		fun getTotalCost(): Double = totalSeconds
 
-		fun getConflictLaneCount(): Int = conflictLanes
+		fun getLaneConflictCount(): Int = laneConflicts
 
-		fun getLaneChangeCount(): Int = laneChanges
+		fun getLaneMergeCount(): Int = laneMerges
 
 		companion object {
 			fun zero(movementType: MovementType): MovementCost =
@@ -314,18 +302,18 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 
 	private class SignalInfo(var vehicleSignal: Boolean = false, var crossingSignal: Boolean = false)
 
-	private class ConflictCount {
-		var lanes: Int = 0
-		var weightedLanes: Double = 0.0
+	private class LaneConflictCount {
+		var laneConflicts: Int = 0
+		var weightedLaneConflicts: Double = 0.0
 
 		fun add(multiplier: Double) {
-			lanes++
-			weightedLanes += multiplier
+			laneConflicts++
+			weightedLaneConflicts += multiplier
 		}
 
-		fun add(other: ConflictCount) {
-			lanes += other.lanes
-			weightedLanes += other.weightedLanes
+		fun add(other: LaneConflictCount) {
+			laneConflicts += other.laneConflicts
+			weightedLaneConflicts += other.weightedLaneConflicts
 		}
 	}
 
@@ -424,10 +412,11 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		val turnLanes = getTurnLanes(road, oneway, incomingPositive)
 		val signal = getApplicableTrafficSignal(road, nodePoint, incomingPositive)
 		val highway = getHighway(road)
+		val protectedBikeLane = hasProtectedBikeLane(road)
 		legs.add(
 			Leg(
 				road.id, nodePoint, otherPoint, bearing, incomingLanes, outgoingLanes,
-				motor, turnLanes, signal.vehicleSignal, signal.crossingSignal, highway
+				motor, turnLanes, signal.vehicleSignal, signal.crossingSignal, highway, protectedBikeLane
 			)
 		)
 	}
@@ -480,22 +469,22 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		node: NodeContext, incoming: Leg, outgoing: Leg, movementType: MovementType,
 		aheadDirection: Double, deflection: Double, aheadLeg: Leg?, mergeLeg: Leg?
 	): MovementCost {
-		var conflictLanes = calculateBaseMotorConflictLanes(node, incoming, outgoing, movementType,
+		var laneConflicts = calculateBaseMotorLaneConflicts(node, incoming, outgoing, movementType,
 			aheadDirection, deflection, aheadLeg, mergeLeg, incoming.protectedApproach)
-		val approachChanges = calculateApproachLaneChanges(incoming, movementType, node.leftSideNavigation)
-		val outgoingChanges = calculateLegacyOutgoingLaneChanges(outgoing, movementType)
+		val approachMerges = calculateApproachLaneMerges(incoming, movementType, node.leftSideNavigation)
+		val outgoingMerges = calculateLegacyOutgoingLaneMerges(outgoing, movementType)
 		val onlyMotorLegs = incoming.motor && outgoing.motor
 		if (!onlyMotorLegs) {
 			val motorToNonMotorOuterTurn = incoming.motor && !outgoing.motor &&
 				movementType == MovementType.OUTER_TURN
-			conflictLanes = if (motorToNonMotorOuterTurn) 0 else getTotalIncomingMotorLanes(node)
+			laneConflicts = if (motorToNonMotorOuterTurn) 0 else getTotalIncomingMotorLanes(node)
 		}
-		val laneChanges = approachChanges + outgoingChanges
-		val conflictSeconds = conflictLanes * configuration.getLaneTimeSeconds()
-		val laneChangeSeconds = laneChanges * configuration.getLaneChangeTimeSeconds()
+		val laneMerges = approachMerges + outgoingMerges
+		val laneConflictSeconds = laneConflicts * configuration.getLaneConflictTimeSeconds()
+		val laneMergeSeconds = laneMerges * configuration.getLaneMergeTimeSeconds()
 		return MovementCost(
-			movementType, conflictLanes, approachChanges, outgoingChanges,
-			conflictSeconds, laneChangeSeconds, conflictSeconds + laneChangeSeconds
+			movementType, laneConflicts, approachMerges, outgoingMerges,
+			laneConflictSeconds, laneMergeSeconds, laneConflictSeconds + laneMergeSeconds
 		)
 	}
 
@@ -505,22 +494,22 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		val leftSide = node.leftSideNavigation
 		val sectors = buildSectors(node, incoming)
 		val laneCache = HashMap<Leg, List<Lane>>()
-		val conflict = conflictCount(sectors, leftSide, laneCache, movementType, incoming.isProtectedApproach())
-		val conflictLanes = conflict.lanes
-		val weightedConflictLanes = conflict.weightedLanes
+		val laneConflictCounts = laneConflictCount(sectors, leftSide, laneCache, movementType,
+			incoming.isProtectedApproach())
+		val laneConflicts = laneConflictCounts.laneConflicts
+		val weightedLaneConflicts = laneConflictCounts.weightedLaneConflicts
 		val mergeCounts = movementMergeCounts(incoming, outgoing, movementType, leftSide, laneCache)
-		val approachChanges = mergeCounts[0]
-		val outgoingChanges = mergeCounts[1]
-		val incomingMergeMultiplier = configuration.getHighwayCostMultiplier(incoming.highway)
-		val outgoingMergeMultiplier = configuration.getHighwayCostMultiplier(outgoing.highway)
-		val weightedLaneChanges = approachChanges * incomingMergeMultiplier +
-			outgoingChanges * outgoingMergeMultiplier
-		val multiplier = configuration.getVulnerableDangerMultiplier()
-		val conflictSeconds = weightedConflictLanes * configuration.getLaneTimeSeconds() * multiplier
-		val laneChangeSeconds = weightedLaneChanges * configuration.getLaneChangeTimeSeconds() * multiplier
+		val approachMerges = mergeCounts[0]
+		val outgoingMerges = mergeCounts[1]
+		val incomingMergeMultiplier = configuration.getHighwayCostMultiplier(incoming.highway, incoming.protectedBikeLane)
+		val outgoingMergeMultiplier = configuration.getHighwayCostMultiplier(outgoing.highway, outgoing.protectedBikeLane)
+		val weightedLaneMerges = approachMerges * incomingMergeMultiplier +
+			outgoingMerges * outgoingMergeMultiplier
+		val laneConflictSeconds = weightedLaneConflicts * configuration.getLaneConflictTimeSeconds()
+		val laneMergeSeconds = weightedLaneMerges * configuration.getLaneMergeTimeSeconds()
 		return MovementCost(
-			movementType, conflictLanes, approachChanges, outgoingChanges, weightedConflictLanes,
-			conflictSeconds, laneChangeSeconds, conflictSeconds + laneChangeSeconds
+			movementType, laneConflicts, approachMerges, outgoingMerges, weightedLaneConflicts,
+			laneConflictSeconds, laneMergeSeconds, laneConflictSeconds + laneMergeSeconds
 		)
 	}
 
@@ -558,14 +547,14 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		return if (inner) RelDir.INNER else RelDir.OUTER
 	}
 
-	private fun conflictCount(
+	private fun laneConflictCount(
 		sectors: Map<RelDir, MutableList<Leg>>, leftSide: Boolean,
 		laneCache: MutableMap<Leg, List<Lane>>, movementType: MovementType, protectedApproach: Boolean
-	): ConflictCount {
-		val count = ConflictCount()
+	): LaneConflictCount {
+		val count = LaneConflictCount()
 		if (movementType == MovementType.OUTER_TURN) {
 			if (!protectedApproach) {
-				count.add(outerTurnConflictCount(sectors))
+				count.add(outerTurnLaneConflictCount(sectors))
 			}
 			return count
 		}
@@ -576,13 +565,13 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 			}
 		}
 		for (query in getConflictQueries(movementType, protectedApproach)) {
-			count.add(countLanesForQuery(sectors, leftSide, laneCache, query))
+			count.add(countLaneConflictsForQuery(sectors, leftSide, laneCache, query))
 		}
 		return count
 	}
 
-	private fun outerTurnConflictCount(sectors: Map<RelDir, MutableList<Leg>>): ConflictCount {
-		val count = ConflictCount()
+	private fun outerTurnLaneConflictCount(sectors: Map<RelDir, MutableList<Leg>>): LaneConflictCount {
+		val count = LaneConflictCount()
 		val dest = sectors[RelDir.OUTER]
 		val destMultiplier = getMotorDestinationMultiplier(dest)
 		if (destMultiplier <= 0.0) {
@@ -591,18 +580,18 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		val source = sectors[RelDir.INNER] ?: return count
 		for (leg in source) {
 			if (leg.motor && leg.incomingLanes > 0) {
-				val sourceMultiplier = configuration.getHighwayCostMultiplier(leg.highway)
+				val sourceMultiplier = configuration.getHighwayCostMultiplier(leg.highway, leg.protectedBikeLane)
 				count.add(sqrt(sourceMultiplier * destMultiplier))
 			}
 		}
 		return count
 	}
 
-	private fun countLanesForQuery(
+	private fun countLaneConflictsForQuery(
 		sectors: Map<RelDir, MutableList<Leg>>, leftSide: Boolean,
 		laneCache: MutableMap<Leg, List<Lane>>, query: MovementQuery
-	): ConflictCount {
-		val count = ConflictCount()
+	): LaneConflictCount {
+		val count = LaneConflictCount()
 		val source = sectors[query.source]
 		val dest = sectors[query.dest]
 		if (source == null || dest == null || source.isEmpty()) {
@@ -614,7 +603,7 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		}
 		val turn = if (leftSide) mirrorTurn(query.turn) else query.turn
 		for (leg in source) {
-			val sourceMultiplier = configuration.getHighwayCostMultiplier(leg.highway)
+			val sourceMultiplier = configuration.getHighwayCostMultiplier(leg.highway, leg.protectedBikeLane)
 			for (lane in getMotorLanes(leg, leftSide, laneCache)) {
 				if (lane.turns.contains(turn)) {
 					count.add(sqrt(sourceMultiplier * destMultiplier))
@@ -631,7 +620,7 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		var max = 0.0
 		for (leg in legs) {
 			if (leg.motor && leg.outgoingLanes > 0) {
-				val multiplier = configuration.getHighwayCostMultiplier(leg.highway)
+				val multiplier = configuration.getHighwayCostMultiplier(leg.highway, leg.protectedBikeLane)
 				if (multiplier > max) {
 					max = multiplier
 				}
@@ -823,26 +812,26 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		return -1
 	}
 
-	private fun calculateBaseMotorConflictLanes(
+	private fun calculateBaseMotorLaneConflicts(
 		node: NodeContext, incoming: Leg, outgoing: Leg, movementType: MovementType,
 		aheadDirection: Double, deflection: Double, aheadLeg: Leg?, mergeLeg: Leg?, protectedApproach: Boolean
 	): Int {
-		var conflictLanes = 0
+		var laneConflicts = 0
 		when (movementType) {
 			MovementType.INNER_TURN -> {
 				if (protectedApproach) {
 					if (aheadLeg != null) {
-						conflictLanes += aheadLeg.conflictIncomingLanes
+						laneConflicts += aheadLeg.incomingLaneConflicts
 					}
 				} else {
 					val sector = getInnerSectorLegs(node, aheadDirection, deflection, aheadLeg, incoming, outgoing)
 					for (leg in sector) {
-						conflictLanes += leg.conflictIncomingLanes
+						laneConflicts += leg.incomingLaneConflicts
 					}
 					if (mergeLeg != null && !containsLeg(sector, mergeLeg) && mergeLeg !== outgoing
-						&& mergeLeg !== incoming && mergeLeg.conflictIncomingLanes > 0
+						&& mergeLeg !== incoming && mergeLeg.incomingLaneConflicts > 0
 					) {
-						conflictLanes += 1
+						laneConflicts += 1
 					}
 				}
 			}
@@ -852,39 +841,39 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 						if (leg === incoming || leg === outgoing || leg === aheadLeg) {
 							continue
 						}
-						conflictLanes += leg.conflictIncomingLanes
+						laneConflicts += leg.incomingLaneConflicts
 					}
 				}
 			}
 			MovementType.OUTER_TURN -> {
 				if (!protectedApproach && mergeLeg != null && mergeLeg !== incoming && mergeLeg !== outgoing
-					&& mergeLeg.conflictIncomingLanes > 0
+					&& mergeLeg.incomingLaneConflicts > 0
 				) {
-					conflictLanes += 1
+					laneConflicts += 1
 				}
 			}
 			MovementType.UTURN -> {
 				val oncomingIncomingRoad = if (incoming.motor) incoming.outgoingLanes else 0
 				if (protectedApproach) {
-					conflictLanes += oncomingIncomingRoad
+					laneConflicts += oncomingIncomingRoad
 				} else {
 					for (leg in node.legs) {
 						if (leg === incoming) {
 							continue
 						}
-						conflictLanes += leg.conflictIncomingLanes
+						laneConflicts += leg.incomingLaneConflicts
 					}
-					conflictLanes += oncomingIncomingRoad
+					laneConflicts += oncomingIncomingRoad
 				}
 			}
 		}
-		return conflictLanes
+		return laneConflicts
 	}
 
 	private fun getTotalIncomingMotorLanes(node: NodeContext): Int {
 		var total = 0
 		for (leg in node.legs) {
-			total += leg.conflictIncomingLanes
+			total += leg.incomingLaneConflicts
 		}
 		return total
 	}
@@ -958,7 +947,7 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 
 	private fun containsLeg(legs: List<Leg>, target: Leg): Boolean = legs.any { it === target }
 
-	private fun calculateApproachLaneChanges(
+	private fun calculateApproachLaneMerges(
 		incoming: Leg, movementType: MovementType, leftSideNavigation: Boolean
 	): Int {
 		val turnLanes = incoming.incomingTurnLanes
@@ -996,7 +985,7 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 		return 0
 	}
 
-	private fun calculateLegacyOutgoingLaneChanges(outgoing: Leg, movementType: MovementType): Int {
+	private fun calculateLegacyOutgoingLaneMerges(outgoing: Leg, movementType: MovementType): Int {
 		if (movementType == MovementType.INNER_TURN) {
 			return maxOf(0, outgoing.outgoingLanes - 1)
 		}
@@ -1068,6 +1057,20 @@ class JunctionConflictModel(private val configuration: JunctionConflictConfigura
 			return false
 		}
 		return true
+	}
+
+	fun hasProtectedBikeLane(road: RouteDataObject): Boolean =
+		isProtectedBikeLaneValue(getRoadValue(road, "cycleway")) ||
+			isProtectedBikeLaneValue(getRoadValue(road, "cycleway:both")) ||
+			isProtectedBikeLaneValue(getRoadValue(road, "cycleway:left")) ||
+			isProtectedBikeLaneValue(getRoadValue(road, "cycleway:right"))
+
+	private fun isProtectedBikeLaneValue(value: String?): Boolean {
+		if (value == null) {
+			return false
+		}
+		val normalized = value.trim().lowercase()
+		return normalized == "track" || normalized == "opposite_track"
 	}
 
 	private fun getHighway(road: RouteDataObject): String? {

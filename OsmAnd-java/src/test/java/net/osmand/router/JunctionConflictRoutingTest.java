@@ -33,8 +33,8 @@ public class JunctionConflictRoutingTest {
 					new BinaryMapIndexReader(raf, new File(MAP))
 			};
 			Map<String, String> params = new HashMap<>();
-			params.put(GeneralRouter.CONFLICT_LANE_TIME, conflictEnabled ? "30" : "0");
-			params.put(GeneralRouter.CONFLICT_LANE_CHANGE_TIME, conflictEnabled ? "20" : "0");
+			params.put(GeneralRouter.LANE_CONFLICT_TIME, conflictEnabled ? "30" : "0");
+			params.put(GeneralRouter.LANE_MERGE_TIME, conflictEnabled ? "20" : "0");
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
 			config.planRoadDirection = planRoadDirection;
 		RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
@@ -147,8 +147,8 @@ public class JunctionConflictRoutingTest {
 		LatLon start = new LatLon(51.9998, 13.0);
 		LatLon end = new LatLon(52.0002, 13.0);
 		Map<String, String> params = new HashMap<>();
-		params.put(GeneralRouter.CONFLICT_LANE_TIME, "30");
-		params.put(GeneralRouter.CONFLICT_LANE_CHANGE_TIME, "20");
+		params.put(GeneralRouter.LANE_CONFLICT_TIME, "30");
+		params.put(GeneralRouter.LANE_MERGE_TIME, "20");
 		File file = new File(MAP);
 		RandomAccessFile raf = new RandomAccessFile(file, "r");
 		BinaryMapIndexReader javaReader = new BinaryMapIndexReader(raf, file);

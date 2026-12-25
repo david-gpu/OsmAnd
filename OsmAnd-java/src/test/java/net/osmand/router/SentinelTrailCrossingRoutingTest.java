@@ -56,10 +56,10 @@ public class SentinelTrailCrossingRoutingTest {
 			};
 			Map<String, String> params = new HashMap<>();
 			if (conflictEnabled) {
-				params.put(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, "50");
+				params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
 			} else {
-				params.put(GeneralRouter.CONFLICT_LANE_TIME, "0");
-				params.put(GeneralRouter.CONFLICT_LANE_CHANGE_TIME, "0");
+				params.put(GeneralRouter.LANE_CONFLICT_TIME, "0");
+				params.put(GeneralRouter.LANE_MERGE_TIME, "0");
 			}
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle",
 					MEMORY_LIMITS, params);

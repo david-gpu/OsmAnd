@@ -514,8 +514,7 @@ public class RoutingOptionsHelper {
 
 	private static void updateRoutingParameterIcons(LocalRoutingParameter rp) {
 		if (rp instanceof LocalRoutingParameterGroup group) {
-			if (DRIVING_STYLE.equals(group.getGroupName())
-					|| TRAFFIC_STRESS_TOLERANCE.equals(group.getGroupName())) {
+			if (DRIVING_STYLE.equals(group.getGroupName())) {
 				rp.activeIconId = R.drawable.ic_action_bicycle_dark;
 				rp.disabledIconId = R.drawable.ic_action_bicycle_dark;
 			}
@@ -531,6 +530,10 @@ public class RoutingOptionsHelper {
 			case USE_HEIGHT_OBSTACLES -> {
 				rp.activeIconId = R.drawable.ic_action_altitude_average;
 				rp.disabledIconId = R.drawable.ic_action_altitude_average;
+			}
+			case LOW_TRAFFIC_STRESS_TOLERANCE -> {
+				rp.activeIconId = R.drawable.ic_action_bicycle_dark;
+				rp.disabledIconId = R.drawable.ic_action_bicycle_dark;
 			}
 			case AVOID_MOTORWAY, ALLOW_MOTORWAYS, PREFER_MOTORWAYS -> {
 				rp.activeIconId = R.drawable.ic_action_motorways;

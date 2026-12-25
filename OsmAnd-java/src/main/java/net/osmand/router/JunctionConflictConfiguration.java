@@ -11,41 +11,38 @@ public class JunctionConflictConfiguration {
 	public static final double DEFAULT_MERGE_LANE_FACTOR = 0.75;
 	public static final double DEFAULT_PERMISSIVE_TURN_FACTOR = 0.75;
 	public static final double DEFAULT_ONCOMING_FACTOR = 1.0;
-	public static final double DEFAULT_TRAFFIC_STRESS_TOLERANCE = 50.0;
 	public static final double DEFAULT_HIGHWAY_COST_MULTIPLIER = 1.0;
+	public static final double PROTECTED_BIKE_LANE_COST_BONUS = 1.0;
 
-	private final double laneTimeSeconds;
-	private final double laneChangeTimeSeconds;
+	private final double laneConflictTimeSeconds;
+	private final double laneMergeTimeSeconds;
 	private final Set<String> exemptHighways;
 	private final Set<String> exemptHighwaysLowerCase;
 	private final boolean vulnerableUser;
 	private final boolean implicitBicycleLane;
-	private final double trafficStressTolerance;
 	private final double signalizedCrossingFactor;
 	private final double mergeLaneFactor;
 	private final double permissiveTurnFactor;
 	private final double oncomingFactor;
 
-	public JunctionConflictConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
+	public JunctionConflictConfiguration(double laneConflictTimeSeconds, double laneMergeTimeSeconds,
 			Set<String> exemptHighways) {
-		this(laneTimeSeconds, laneChangeTimeSeconds, exemptHighways, false, false,
-				DEFAULT_TRAFFIC_STRESS_TOLERANCE);
+		this(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, false, false);
 	}
 
-	public JunctionConflictConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
-			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane,
-			double trafficStressTolerance) {
-		this(laneTimeSeconds, laneChangeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
-				trafficStressTolerance, DEFAULT_SIGNALIZED_CROSSING_FACTOR, DEFAULT_MERGE_LANE_FACTOR,
+	public JunctionConflictConfiguration(double laneConflictTimeSeconds, double laneMergeTimeSeconds,
+			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane) {
+		this(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
+				DEFAULT_SIGNALIZED_CROSSING_FACTOR, DEFAULT_MERGE_LANE_FACTOR,
 				DEFAULT_PERMISSIVE_TURN_FACTOR, DEFAULT_ONCOMING_FACTOR);
 	}
 
-	public JunctionConflictConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
+	public JunctionConflictConfiguration(double laneConflictTimeSeconds, double laneMergeTimeSeconds,
 			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane,
-			double trafficStressTolerance, double signalizedCrossingFactor, double mergeLaneFactor,
+			double signalizedCrossingFactor, double mergeLaneFactor,
 			double permissiveTurnFactor, double oncomingFactor) {
-		this.laneTimeSeconds = sanitizeWeight(laneTimeSeconds);
-		this.laneChangeTimeSeconds = sanitizeWeight(laneChangeTimeSeconds);
+		this.laneConflictTimeSeconds = sanitizeWeight(laneConflictTimeSeconds);
+		this.laneMergeTimeSeconds = sanitizeWeight(laneMergeTimeSeconds);
 		Set<String> copy = new LinkedHashSet<>();
 		if (exemptHighways != null) {
 			for (String highway : exemptHighways) {
@@ -65,7 +62,6 @@ public class JunctionConflictConfiguration {
 		this.exemptHighwaysLowerCase = Collections.unmodifiableSet(lowerCase);
 		this.vulnerableUser = vulnerableUser;
 		this.implicitBicycleLane = vulnerableUser && implicitBicycleLane;
-		this.trafficStressTolerance = sanitizeTolerance(trafficStressTolerance);
 		this.signalizedCrossingFactor = sanitizeFactor(signalizedCrossingFactor, DEFAULT_SIGNALIZED_CROSSING_FACTOR);
 		this.mergeLaneFactor = sanitizeFactor(mergeLaneFactor, DEFAULT_MERGE_LANE_FACTOR);
 		this.permissiveTurnFactor = sanitizeFactor(permissiveTurnFactor, DEFAULT_PERMISSIVE_TURN_FACTOR);
@@ -97,13 +93,6 @@ public class JunctionConflictConfiguration {
 		return value;
 	}
 
-	private static double sanitizeTolerance(double value) {
-		if (Double.isNaN(value) || Double.isInfinite(value)) {
-			return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
-		}
-		return Math.max(0, Math.min(100, value));
-	}
-
 	private static double sanitizeFactor(double value, double fallback) {
 		if (Double.isNaN(value) || Double.isInfinite(value)) {
 			return fallback;
@@ -118,28 +107,12 @@ public class JunctionConflictConfiguration {
 		return value;
 	}
 
-	public double getLaneTimeSeconds() {
-		return laneTimeSeconds;
+	public double getLaneConflictTimeSeconds() {
+		return laneConflictTimeSeconds;
 	}
 
-	public double getLaneChangeTimeSeconds() {
-		return laneChangeTimeSeconds;
-	}
-
-	public double getLaneTime() {
-		return laneTimeSeconds;
-	}
-
-	public double getLaneChangeTime() {
-		return laneChangeTimeSeconds;
-	}
-
-	public double getConflictLaneTimeSeconds() {
-		return laneTimeSeconds;
-	}
-
-	public double getConflictLaneChangeTimeSeconds() {
-		return laneChangeTimeSeconds;
+	public double getLaneMergeTimeSeconds() {
+		return laneMergeTimeSeconds;
 	}
 
 	public Set<String> getExemptHighways() {
@@ -152,10 +125,6 @@ public class JunctionConflictConfiguration {
 
 	public boolean isImplicitBicycleLane() {
 		return implicitBicycleLane;
-	}
-
-	public double getTrafficStressTolerance() {
-		return trafficStressTolerance;
 	}
 
 	public double getSignalizedCrossingFactor() {
@@ -174,16 +143,8 @@ public class JunctionConflictConfiguration {
 		return oncomingFactor;
 	}
 
-	public double getVulnerableDangerMultiplier() {
-		if (!vulnerableUser) {
-			return 1.0;
-		}
-		// 0 -> 2.0 (low-stress), 50 -> 1.0 (balanced), 100 -> 0.0 (direct)
-		return Math.max(0.0, 2.0 - trafficStressTolerance / 50.0);
-	}
-
 	public boolean isEnabled() {
-		return laneTimeSeconds > 0 || laneChangeTimeSeconds > 0;
+		return laneConflictTimeSeconds > 0 || laneMergeTimeSeconds > 0;
 	}
 
 	public boolean isExemptHighway(String highway) {
@@ -204,18 +165,23 @@ public class JunctionConflictConfiguration {
 			case "motorway_link":
 			case "trunk":
 			case "trunk_link":
-				return 5.0;
+				return 20.0;
 			case "primary":
 			case "primary_link":
-				return 4.0;
+				return 10.0;
 			case "secondary":
 			case "secondary_link":
-				return 3.0;
+				return 5.0;
 			case "tertiary":
 			case "tertiary_link":
-				return 1.5;
+				return 3.0;
 			default:
 				return DEFAULT_HIGHWAY_COST_MULTIPLIER;
 		}
+	}
+
+	public double getHighwayCostMultiplier(String highway, boolean protectedBikeLane) {
+		double base = getHighwayCostMultiplier(highway);
+		return protectedBikeLane ? base + PROTECTED_BIKE_LANE_COST_BONUS : base;
 	}
 }

@@ -5,25 +5,22 @@ import java.util.Set;
 
 public class ConflictCostConfiguration extends JunctionConflictConfiguration {
 
-	public ConflictCostConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
+	public ConflictCostConfiguration(double laneConflictTimeSeconds, double laneMergeTimeSeconds,
 			Set<String> exemptHighways) {
-		super(laneTimeSeconds, laneChangeTimeSeconds, exemptHighways);
+		super(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways);
 	}
 
-	public ConflictCostConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
-			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane,
-			double trafficStressTolerance) {
-		super(laneTimeSeconds, laneChangeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
-				trafficStressTolerance);
+	public ConflictCostConfiguration(double laneConflictTimeSeconds, double laneMergeTimeSeconds,
+			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane) {
+		super(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane);
 	}
 
-	public ConflictCostConfiguration(double laneTimeSeconds, double laneChangeTimeSeconds,
+	public ConflictCostConfiguration(double laneConflictTimeSeconds, double laneMergeTimeSeconds,
 			Set<String> exemptHighways, boolean vulnerableUser, boolean implicitBicycleLane,
-			double trafficStressTolerance, double signalizedCrossingFactor, double mergeLaneFactor,
+			double signalizedCrossingFactor, double mergeLaneFactor,
 			double permissiveTurnFactor, double oncomingFactor) {
-		super(laneTimeSeconds, laneChangeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
-				trafficStressTolerance, signalizedCrossingFactor, mergeLaneFactor, permissiveTurnFactor,
-				oncomingFactor);
+		super(laneConflictTimeSeconds, laneMergeTimeSeconds, exemptHighways, vulnerableUser, implicitBicycleLane,
+				signalizedCrossingFactor, mergeLaneFactor, permissiveTurnFactor, oncomingFactor);
 	}
 
 	public static ConflictCostConfiguration disabled() {

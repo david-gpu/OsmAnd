@@ -42,7 +42,7 @@ public class IntersectionBypassRoutingTest {
 		double time;
 	}
 
-	private RouteResult route(String tolerance, boolean conflictEnabled) throws Exception {
+	private RouteResult route(boolean lowStress, boolean conflictEnabled) throws Exception {
 		RandomAccessFile raf = new RandomAccessFile(MAP, "r");
 		try {
 			BinaryMapIndexReader[] maps = new BinaryMapIndexReader[] {
@@ -50,10 +50,12 @@ public class IntersectionBypassRoutingTest {
 			};
 			Map<String, String> params = new HashMap<>();
 			if (conflictEnabled) {
-				params.put(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, tolerance);
+				if (lowStress) {
+					params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
+				}
 			} else {
-				params.put(GeneralRouter.CONFLICT_LANE_TIME, "0");
-				params.put(GeneralRouter.CONFLICT_LANE_CHANGE_TIME, "0");
+				params.put(GeneralRouter.LANE_CONFLICT_TIME, "0");
+				params.put(GeneralRouter.LANE_MERGE_TIME, "0");
 			}
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
 			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
@@ -87,26 +89,21 @@ public class IntersectionBypassRoutingTest {
 	}
 
 	@Test
-	public void testBalancedToleranceStaysOnMainStreet() throws Exception {
-		assertStaysOnMainStreet(route("50", true));
+	public void testDirectStaysOnMainStreet() throws Exception {
+		assertStaysOnMainStreet(route(false, true));
 	}
 
 	@Test
-	public void testDirectToleranceStaysOnMainStreet() throws Exception {
-		assertStaysOnMainStreet(route("100", true));
-	}
-
-	@Test
-	public void testLowStressToleranceUsesProtectedCrossingToAvoidIntersection() throws Exception {
-		RouteResult route = route("0", true);
+	public void testLowStressUsesProtectedCrossingToAvoidIntersection() throws Exception {
+		RouteResult route = route(true, true);
 		assertTrue("Low-stress route should use the protected crossing: " + route.ways,
 				route.ways.contains(PEDESTRIAN_CROSSING));
 	}
 
 	@Test
-	public void testDirectToleranceSetsConflictAndMergeCostsToZero() throws Exception {
-		RouteResult direct = route("100", true);
-		RouteResult noConflictCost = route("100", false);
+	public void testDirectSetsConflictAndMergeCostsToZero() throws Exception {
+		RouteResult direct = route(false, true);
+		RouteResult noConflictCost = route(false, false);
 		assertEquals(noConflictCost.time, direct.time, 1e-3);
 	}
 }

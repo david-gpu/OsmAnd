@@ -63,8 +63,8 @@ public class JunctionConflictModelCompatTest {
 		net.osmand.shared.routing.JunctionConflictModel.MovementCost sharedCost = sharedModel()
 				.calculateMovementCost(sharedNode, sharedLegs[incomingIndex], sharedLegs[outgoingIndex]);
 
-		assertEquals(label + " conflictLanes", javaCost.getConflictLanes(), sharedCost.getConflictLanes());
-		assertEquals(label + " laneChanges", javaCost.getLaneChanges(), sharedCost.getLaneChanges());
+		assertEquals(label + " laneConflicts", javaCost.getLaneConflicts(), sharedCost.getLaneConflicts());
+		assertEquals(label + " laneMerges", javaCost.getLaneMerges(), sharedCost.getLaneMerges());
 		assertEquals(label + " totalSeconds", javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
 	}
 
@@ -73,7 +73,7 @@ public class JunctionConflictModelCompatTest {
 	}
 
 	private void assertSameVulnerableCost(String label, List<double[]> legSpecs, int incomingIndex,
-			int outgoingIndex, double tolerance) {
+			int outgoingIndex) {
 		net.osmand.router.JunctionConflictModel.Leg[] javaLegs = new net.osmand.router.JunctionConflictModel.Leg[legSpecs
 				.size()];
 		net.osmand.shared.routing.JunctionConflictModel.Leg[] sharedLegs = new net.osmand.shared.routing.JunctionConflictModel.Leg[legSpecs
@@ -89,12 +89,11 @@ public class JunctionConflictModelCompatTest {
 					(int) spec[2], motor, null, vehicleSignal, crossingSignal);
 		}
 		net.osmand.router.JunctionConflictModel javaModel = new net.osmand.router.JunctionConflictModel(
-				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet(), true, true,
-						tolerance));
+				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet(), true, true));
 		net.osmand.shared.routing.JunctionConflictModel sharedModel =
 				new net.osmand.shared.routing.JunctionConflictModel(
 						new net.osmand.shared.routing.JunctionConflictConfiguration(30.0, 20.0,
-								Collections.emptySet(), true, true, tolerance));
+								Collections.emptySet(), true, true));
 		NodeContext javaNode = new NodeContext(Arrays.asList(javaLegs), false);
 		MovementCost javaCost = javaModel.calculateMovementCost(javaNode, javaLegs[incomingIndex],
 				javaLegs[outgoingIndex]);
@@ -103,10 +102,10 @@ public class JunctionConflictModelCompatTest {
 		net.osmand.shared.routing.JunctionConflictModel.MovementCost sharedCost = sharedModel
 				.calculateMovementCost(sharedNode, sharedLegs[incomingIndex], sharedLegs[outgoingIndex]);
 
-		assertEquals(label + " conflictLanes", javaCost.getConflictLanes(), sharedCost.getConflictLanes());
-		assertEquals(label + " effectiveConflictLanes", javaCost.getEffectiveConflictLanes(),
-				sharedCost.getEffectiveConflictLanes(), DELTA);
-		assertEquals(label + " laneChanges", javaCost.getLaneChanges(), sharedCost.getLaneChanges());
+		assertEquals(label + " laneConflicts", javaCost.getLaneConflicts(), sharedCost.getLaneConflicts());
+		assertEquals(label + " effectiveLaneConflicts", javaCost.getEffectiveLaneConflicts(),
+				sharedCost.getEffectiveLaneConflicts(), DELTA);
+		assertEquals(label + " laneMerges", javaCost.getLaneMerges(), sharedCost.getLaneMerges());
 		assertEquals(label + " totalSeconds", javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
 	}
 
@@ -122,19 +121,19 @@ public class JunctionConflictModelCompatTest {
 				vulnerableSpec(NORTH, 0, 1, true, false, false),
 				vulnerableSpec(EAST, 1, 1, false, false, false),
 				vulnerableSpec(SOUTH, 1, 0, true, false, false),
-				vulnerableSpec(WEST, 1, 1, false, false, true)), 3, 1, 25);
+				vulnerableSpec(WEST, 1, 1, false, false, true)), 3, 1);
 
 		assertSameVulnerableCost("trail to road inner merge", Arrays.asList(
 				vulnerableSpec(NORTH, 1, 0, true, false, false),
 				vulnerableSpec(EAST, 1, 1, false, false, true),
 				vulnerableSpec(SOUTH, 0, 2, true, false, false),
-				vulnerableSpec(WEST, 1, 1, false, false, false)), 1, 2, 75);
+				vulnerableSpec(WEST, 1, 1, false, false, false)), 1, 2);
 
 		assertSameVulnerableCost("protected left on multi-lane road", Arrays.asList(
 				vulnerableSpec(NORTH, 3, 3, true, false, false),
 				vulnerableSpec(EAST, 1, 1, true, false, false),
 				vulnerableSpec(SOUTH, 3, 3, true, true, false),
-				vulnerableSpec(WEST, 2, 2, true, false, false)), 2, 3, 100);
+				vulnerableSpec(WEST, 2, 2, true, false, false)), 2, 3);
 	}
 
 	private int assertSameVulnerableCostWithTurnLanes(String label, boolean leftSide, String[] turnLanes,
@@ -154,12 +153,11 @@ public class JunctionConflictModelCompatTest {
 					(int) spec[2], motor, turnLanes[i], vehicleSignal, crossingSignal);
 		}
 		net.osmand.router.JunctionConflictModel javaModel = new net.osmand.router.JunctionConflictModel(
-				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet(), true, true,
-						50));
+				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet(), true, true));
 		net.osmand.shared.routing.JunctionConflictModel sharedModel =
 				new net.osmand.shared.routing.JunctionConflictModel(
 						new net.osmand.shared.routing.JunctionConflictConfiguration(30.0, 20.0,
-								Collections.emptySet(), true, true, 50));
+								Collections.emptySet(), true, true));
 		NodeContext javaNode = new NodeContext(Arrays.asList(javaLegs), leftSide);
 		MovementCost javaCost = javaModel.calculateMovementCost(javaNode, javaLegs[incomingIndex],
 				javaLegs[outgoingIndex]);
@@ -168,13 +166,13 @@ public class JunctionConflictModelCompatTest {
 		net.osmand.shared.routing.JunctionConflictModel.MovementCost sharedCost = sharedModel
 				.calculateMovementCost(sharedNode, sharedLegs[incomingIndex], sharedLegs[outgoingIndex]);
 
-		assertEquals(label + " conflictLanes", javaCost.getConflictLanes(), sharedCost.getConflictLanes());
-		assertEquals(label + " approachLaneChanges", javaCost.getApproachLaneChanges(),
-				sharedCost.getApproachLaneChanges());
-		assertEquals(label + " outgoingLaneChanges", javaCost.getOutgoingLaneChanges(),
-				sharedCost.getOutgoingLaneChanges());
+		assertEquals(label + " laneConflicts", javaCost.getLaneConflicts(), sharedCost.getLaneConflicts());
+		assertEquals(label + " approachLaneMerges", javaCost.getApproachLaneMerges(),
+				sharedCost.getApproachLaneMerges());
+		assertEquals(label + " outgoingLaneMerges", javaCost.getOutgoingLaneMerges(),
+				sharedCost.getOutgoingLaneMerges());
 		assertEquals(label + " totalSeconds", javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
-		return javaCost.getConflictLanes();
+		return javaCost.getLaneConflicts();
 	}
 
 	private double assertSameVulnerableCostWithTurnLanesAndHighways(String label, boolean leftSide,
@@ -195,12 +193,11 @@ public class JunctionConflictModelCompatTest {
 					(int) spec[2], motor, turnLanes[i], vehicleSignal, crossingSignal, highways[i]);
 		}
 		net.osmand.router.JunctionConflictModel javaModel = new net.osmand.router.JunctionConflictModel(
-				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet(), true, true,
-						50));
+				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet(), true, true));
 		net.osmand.shared.routing.JunctionConflictModel sharedModel =
 				new net.osmand.shared.routing.JunctionConflictModel(
 						new net.osmand.shared.routing.JunctionConflictConfiguration(30.0, 20.0,
-								Collections.emptySet(), true, true, 50));
+								Collections.emptySet(), true, true));
 		NodeContext javaNode = new NodeContext(Arrays.asList(javaLegs), leftSide);
 		MovementCost javaCost = javaModel.calculateMovementCost(javaNode, javaLegs[incomingIndex],
 				javaLegs[outgoingIndex]);
@@ -209,19 +206,19 @@ public class JunctionConflictModelCompatTest {
 		net.osmand.shared.routing.JunctionConflictModel.MovementCost sharedCost = sharedModel
 				.calculateMovementCost(sharedNode, sharedLegs[incomingIndex], sharedLegs[outgoingIndex]);
 
-		assertEquals(label + " conflictLanes", javaCost.getConflictLanes(), sharedCost.getConflictLanes());
-		assertEquals(label + " effectiveConflictLanes", javaCost.getEffectiveConflictLanes(),
-				sharedCost.getEffectiveConflictLanes(), DELTA);
-		assertEquals(label + " approachLaneChanges", javaCost.getApproachLaneChanges(),
-				sharedCost.getApproachLaneChanges());
-		assertEquals(label + " outgoingLaneChanges", javaCost.getOutgoingLaneChanges(),
-				sharedCost.getOutgoingLaneChanges());
-		assertEquals(label + " conflictSeconds", javaCost.getConflictSeconds(),
-				sharedCost.getConflictSeconds(), DELTA);
-		assertEquals(label + " laneChangeSeconds", javaCost.getLaneChangeSeconds(),
-				sharedCost.getLaneChangeSeconds(), DELTA);
+		assertEquals(label + " laneConflicts", javaCost.getLaneConflicts(), sharedCost.getLaneConflicts());
+		assertEquals(label + " effectiveLaneConflicts", javaCost.getEffectiveLaneConflicts(),
+				sharedCost.getEffectiveLaneConflicts(), DELTA);
+		assertEquals(label + " approachLaneMerges", javaCost.getApproachLaneMerges(),
+				sharedCost.getApproachLaneMerges());
+		assertEquals(label + " outgoingLaneMerges", javaCost.getOutgoingLaneMerges(),
+				sharedCost.getOutgoingLaneMerges());
+		assertEquals(label + " laneConflictSeconds", javaCost.getLaneConflictSeconds(),
+				sharedCost.getLaneConflictSeconds(), DELTA);
+		assertEquals(label + " laneMergeSeconds", javaCost.getLaneMergeSeconds(),
+				sharedCost.getLaneMergeSeconds(), DELTA);
 		assertEquals(label + " totalSeconds", javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
-		return javaCost.getEffectiveConflictLanes();
+		return javaCost.getEffectiveLaneConflicts();
 	}
 
 	@Test
@@ -240,23 +237,23 @@ public class JunctionConflictModelCompatTest {
 				vulnerableSpec(SOUTH, 3, 3, true, false, false),
 				vulnerableSpec(WEST, 3, 3, true, false, false));
 
-		assertEquals(4.242640687119285, assertSameVulnerableCostWithTurnLanesAndHighways("protected straight", false,
+		assertEquals(7.745966692414834, assertSameVulnerableCostWithTurnLanesAndHighways("protected straight", false,
 				turnLanes, highways, protectedSpecs, 2, 0), DELTA);
-		assertEquals(12.902894724963671, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected straight", false,
+		assertEquals(24.124170293645576, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected straight", false,
 				turnLanes, highways, unprotectedSpecs, 2, 0), DELTA);
-		assertEquals(13.827182715841865, assertSameVulnerableCostWithTurnLanesAndHighways("left-hand unprotected straight",
+		assertEquals(28.258864434002652, assertSameVulnerableCostWithTurnLanesAndHighways("left-hand unprotected straight",
 				true, turnLanes, highways, unprotectedSpecs, 2, 0), DELTA);
-		assertEquals(1.224744871391589, assertSameVulnerableCostWithTurnLanesAndHighways("protected inner", false,
+		assertEquals(1.7320508075688772, assertSameVulnerableCostWithTurnLanesAndHighways("protected inner", false,
 				turnLanes, highways, protectedSpecs, 2, 3), DELTA);
-		assertEquals(7.138336229312522, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected inner", false,
+		assertEquals(14.280344194486014, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected inner", false,
 				turnLanes, highways, unprotectedSpecs, 2, 3), DELTA);
 		assertEquals(0.0, assertSameVulnerableCostWithTurnLanesAndHighways("protected outer", false,
 				turnLanes, highways, protectedSpecs, 2, 1), DELTA);
-		assertEquals(3.4641016151377544, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected outer", false,
+		assertEquals(7.0710678118654755, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected outer", false,
 				turnLanes, highways, unprotectedSpecs, 2, 1), DELTA);
-		assertEquals(2.956795678960466, assertSameVulnerableCostWithTurnLanesAndHighways("protected uturn", false,
+		assertEquals(3.968118785068667, assertSameVulnerableCostWithTurnLanesAndHighways("protected uturn", false,
 				turnLanes, highways, protectedSpecs, 2, 2), DELTA);
-		assertEquals(6.42089729409822, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected uturn", false,
+		assertEquals(11.039186596934143, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected uturn", false,
 				turnLanes, highways, unprotectedSpecs, 2, 2), DELTA);
 	}
 
@@ -384,4 +381,51 @@ public class JunctionConflictModelCompatTest {
 				spec(SOUTH, 1, 1, false, false),
 				spec(WEST, 1, 1, true, true)), 3, 2);
 	}
+	@Test
+	public void testProtectedBikeLaneCostsMatchBetweenJavaAndShared() {
+		String turnLanes = "Left|Through|Right";
+		net.osmand.router.JunctionConflictModel.Leg javaNorth = new net.osmand.router.JunctionConflictModel.Leg(
+				NORTH, 3, 3, true, turnLanes, false, "tertiary", true);
+		net.osmand.router.JunctionConflictModel.Leg javaEast = new net.osmand.router.JunctionConflictModel.Leg(
+				EAST, 3, 3, true, turnLanes, false, "residential", false);
+		net.osmand.router.JunctionConflictModel.Leg javaSouth = new net.osmand.router.JunctionConflictModel.Leg(
+				SOUTH, 3, 3, true, turnLanes, true, "residential", false);
+		net.osmand.router.JunctionConflictModel.Leg javaWest = new net.osmand.router.JunctionConflictModel.Leg(
+				WEST, 3, 3, true, turnLanes, false, "residential", false);
+
+		net.osmand.shared.routing.JunctionConflictModel.Leg sharedNorth =
+				new net.osmand.shared.routing.JunctionConflictModel.Leg(
+						NORTH, 3, 3, true, turnLanes, false, "tertiary", true);
+		net.osmand.shared.routing.JunctionConflictModel.Leg sharedEast =
+				new net.osmand.shared.routing.JunctionConflictModel.Leg(
+						EAST, 3, 3, true, turnLanes, false, "residential", false);
+		net.osmand.shared.routing.JunctionConflictModel.Leg sharedSouth =
+				new net.osmand.shared.routing.JunctionConflictModel.Leg(
+						SOUTH, 3, 3, true, turnLanes, true, "residential", false);
+		net.osmand.shared.routing.JunctionConflictModel.Leg sharedWest =
+				new net.osmand.shared.routing.JunctionConflictModel.Leg(
+						WEST, 3, 3, true, turnLanes, false, "residential", false);
+
+		net.osmand.router.JunctionConflictModel.Leg[] javaLegs = { javaNorth, javaEast, javaSouth, javaWest };
+		net.osmand.shared.routing.JunctionConflictModel.Leg[] sharedLegs = {
+				sharedNorth, sharedEast, sharedSouth, sharedWest };
+		net.osmand.router.JunctionConflictModel javaModel = new net.osmand.router.JunctionConflictModel(
+				new net.osmand.router.JunctionConflictConfiguration(30, 20, Collections.emptySet(), true, true));
+		net.osmand.shared.routing.JunctionConflictModel sharedModel =
+				new net.osmand.shared.routing.JunctionConflictModel(
+						new net.osmand.shared.routing.JunctionConflictConfiguration(30.0, 20.0,
+								Collections.emptySet(), true, true));
+		MovementCost javaCost = javaModel.calculateMovementCost(
+				new NodeContext(Arrays.asList(javaLegs), false), javaSouth, javaNorth);
+		net.osmand.shared.routing.JunctionConflictModel.MovementCost sharedCost = sharedModel.calculateMovementCost(
+				new net.osmand.shared.routing.JunctionConflictModel.NodeContext(Arrays.asList(sharedLegs), false),
+				sharedSouth, sharedNorth);
+
+		assertEquals(4.0, javaCost.getEffectiveLaneConflicts(), DELTA);
+		assertEquals(javaCost.getEffectiveLaneConflicts(), sharedCost.getEffectiveLaneConflicts(), DELTA);
+		assertEquals(javaCost.getLaneConflictSeconds(), sharedCost.getLaneConflictSeconds(), DELTA);
+		assertEquals(javaCost.getLaneMergeSeconds(), sharedCost.getLaneMergeSeconds(), DELTA);
+		assertEquals(javaCost.getTotalSeconds(), sharedCost.getTotalSeconds(), DELTA);
+	}
+
 }

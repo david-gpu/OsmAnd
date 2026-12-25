@@ -57,26 +57,12 @@ public class GeneralRouter implements VehicleRouter {
 	public static final String WEIGHT_RATING = "weightrating";
 	public static final String ALLOW_VIA_FERRATA = "allow_via_ferrata";
 	public static final String CHECK_ALLOW_PRIVATE_NEEDED = "check_allow_private_needed";
-	public static final String CONFLICT_LANE_TIME = "conflict_lane_time";
-	public static final String CONFLICT_LANE_CHANGE_TIME = "conflict_lane_change_time";
-	public static final String TRAFFIC_STRESS_TOLERANCE = "traffic_stress_tolerance";
-	public static final String TRAFFIC_STRESS_TOLERANCE_LOW_STRESS = "traffic_stress_tolerance_low_stress";
-	public static final String TRAFFIC_STRESS_TOLERANCE_LEAN_LOW_STRESS = "traffic_stress_tolerance_lean_low_stress";
-	public static final String TRAFFIC_STRESS_TOLERANCE_BALANCED = "traffic_stress_tolerance_balanced";
-	public static final String TRAFFIC_STRESS_TOLERANCE_LEAN_DIRECT = "traffic_stress_tolerance_lean_direct";
-	public static final String TRAFFIC_STRESS_TOLERANCE_DIRECT = "traffic_stress_tolerance_direct";
-	private static final String[] TRAFFIC_STRESS_TOLERANCE_OPTIONS = {
-			TRAFFIC_STRESS_TOLERANCE_LOW_STRESS,
-			TRAFFIC_STRESS_TOLERANCE_LEAN_LOW_STRESS,
-			TRAFFIC_STRESS_TOLERANCE_BALANCED,
-			TRAFFIC_STRESS_TOLERANCE_LEAN_DIRECT,
-			TRAFFIC_STRESS_TOLERANCE_DIRECT
-	};
-	private static final double[] TRAFFIC_STRESS_TOLERANCE_VALUES = { 0, 25, 50, 75, 100 };
+	public static final String LANE_CONFLICT_TIME = "lane_conflict_time";
+	public static final String LANE_MERGE_TIME = "lane_merge_time";
+	public static final String LOW_TRAFFIC_STRESS_TOLERANCE = "low_traffic_stress_tolerance";
 	public static final String CONFLICT_EXEMPT_HIGHWAYS = "conflictExemptHighways";
-	public static final double DEFAULT_CONFLICT_LANE_TIME = 30.0;
-	public static final double DEFAULT_CONFLICT_LANE_CHANGE_TIME = 20.0;
-	public static final double DEFAULT_TRAFFIC_STRESS_TOLERANCE = 50.0;
+	public static final double DEFAULT_LANE_CONFLICT_TIME = 50.0;
+	public static final double DEFAULT_LANE_MERGE_TIME = 10.0;
 	private static final double MIN_DISTANCE_SLOPE_ROUND = 10;
 
 	private static boolean USE_CACHE = true;
@@ -115,9 +101,8 @@ public class GeneralRouter implements VehicleRouter {
 	private TLongHashSet impassableRoads;
 	
 	private GeneralRouterProfile profile;
-	public double conflictLaneTime;
-	public double conflictLaneChangeTime;
-	public double trafficStressTolerance = DEFAULT_TRAFFIC_STRESS_TOLERANCE;
+	public double laneConflictTime;
+	public double laneMergeTime;
 	public String conflictExemptHighwaysValue = "";
 	private Set<String> conflictExemptHighways = Collections.emptySet();
 	private ConflictCostConfiguration conflictConfiguration = ConflictCostConfiguration.disabled();
@@ -180,21 +165,18 @@ public class GeneralRouter implements VehicleRouter {
 		parameters = parent.parameters;
 		profileName = parent.profileName;
 		boolean vulnerableProfile = isVulnerableProfile(profile);
-		boolean hasLegacyConflict = params.containsKey(CONFLICT_LANE_TIME)
-				|| params.containsKey(CONFLICT_LANE_CHANGE_TIME);
-		boolean hasTolerance = hasTrafficStressTolerance(params);
-		if (hasLegacyConflict) {
-			conflictLaneTime = parseConflictWeight(params.get(CONFLICT_LANE_TIME));
-			conflictLaneChangeTime = parseConflictWeight(params.get(CONFLICT_LANE_CHANGE_TIME));
-			trafficStressTolerance = parseTrafficStressTolerance(params);
-		} else if (hasTolerance && vulnerableProfile) {
-			conflictLaneTime = DEFAULT_CONFLICT_LANE_TIME;
-			conflictLaneChangeTime = DEFAULT_CONFLICT_LANE_CHANGE_TIME;
-			trafficStressTolerance = parseTrafficStressTolerance(params);
+		boolean hasLegacyLaneCosts = params.containsKey(LANE_CONFLICT_TIME)
+				|| params.containsKey(LANE_MERGE_TIME);
+		boolean lowStress = parseSilentBoolean(params.get(LOW_TRAFFIC_STRESS_TOLERANCE), false);
+		if (hasLegacyLaneCosts) {
+			laneConflictTime = parseLaneTimeWeight(params.get(LANE_CONFLICT_TIME));
+			laneMergeTime = parseLaneTimeWeight(params.get(LANE_MERGE_TIME));
+		} else if (lowStress && vulnerableProfile) {
+			laneConflictTime = DEFAULT_LANE_CONFLICT_TIME;
+			laneMergeTime = DEFAULT_LANE_MERGE_TIME;
 		} else {
-			conflictLaneTime = 0;
-			conflictLaneChangeTime = 0;
-			trafficStressTolerance = DEFAULT_TRAFFIC_STRESS_TOLERANCE;
+			laneConflictTime = 0;
+			laneMergeTime = 0;
 		}
 		updateConflictConfiguration();
 		
@@ -340,16 +322,15 @@ public class GeneralRouter implements VehicleRouter {
 	}
 
 	private void updateConflictConfiguration() {
-		conflictConfiguration = new ConflictCostConfiguration(conflictLaneTime, conflictLaneChangeTime,
-				conflictExemptHighways, isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE,
-				trafficStressTolerance);
+		conflictConfiguration = new ConflictCostConfiguration(laneConflictTime, laneMergeTime,
+				conflictExemptHighways, isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE);
 	}
 
 	private static boolean isVulnerableProfile(GeneralRouterProfile profile) {
 		return profile == GeneralRouterProfile.BICYCLE || profile == GeneralRouterProfile.PEDESTRIAN;
 	}
 
-	private static double parseConflictWeight(String value) {
+	private static double parseLaneTimeWeight(String value) {
 		if (value == null) {
 			return 0;
 		}
@@ -364,46 +345,6 @@ public class GeneralRouter implements VehicleRouter {
 		}
 	}
 
-	private static boolean hasTrafficStressTolerance(Map<String, String> params) {
-		if (params.containsKey(TRAFFIC_STRESS_TOLERANCE)) {
-			return true;
-		}
-		for (String id : TRAFFIC_STRESS_TOLERANCE_OPTIONS) {
-			if (params.containsKey(id) && parseSilentBoolean(params.get(id), false)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private static double parseTrafficStressTolerance(Map<String, String> params) {
-		if (params.containsKey(TRAFFIC_STRESS_TOLERANCE)) {
-			return parseTrafficStressTolerance(params.get(TRAFFIC_STRESS_TOLERANCE));
-		}
-		for (int i = 0; i < TRAFFIC_STRESS_TOLERANCE_OPTIONS.length; i++) {
-			String id = TRAFFIC_STRESS_TOLERANCE_OPTIONS[i];
-			if (params.containsKey(id) && parseSilentBoolean(params.get(id), false)) {
-				return TRAFFIC_STRESS_TOLERANCE_VALUES[i];
-			}
-		}
-		return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
-	}
-
-	private static double parseTrafficStressTolerance(String value) {
-		if (value == null) {
-			return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
-		}
-		try {
-			double parsed = Double.parseDouble(value.trim());
-			if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
-				return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
-			}
-			return Math.max(0, Math.min(100, parsed));
-		} catch (NumberFormatException e) {
-			return DEFAULT_TRAFFIC_STRESS_TOLERANCE;
-		}
-	}
-
 	public JunctionConflictConfiguration getJunctionConflictConfiguration() {
 		return conflictConfiguration;
 	}
@@ -412,16 +353,12 @@ public class GeneralRouter implements VehicleRouter {
 		return conflictConfiguration;
 	}
 
-	public double getConflictLaneTimeSeconds() {
-		return conflictConfiguration.getLaneTimeSeconds();
+	public double getLaneConflictTimeSeconds() {
+		return conflictConfiguration.getLaneConflictTimeSeconds();
 	}
 
-	public double getConflictLaneChangeTimeSeconds() {
-		return conflictConfiguration.getLaneChangeTimeSeconds();
-	}
-
-	public double getTrafficStressTolerance() {
-		return conflictConfiguration.getTrafficStressTolerance();
+	public double getLaneMergeTimeSeconds() {
+		return conflictConfiguration.getLaneMergeTimeSeconds();
 	}
 
 	public Set<String> getConflictExemptHighways() {

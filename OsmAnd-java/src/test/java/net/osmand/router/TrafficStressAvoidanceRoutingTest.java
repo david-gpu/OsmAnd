@@ -34,18 +34,15 @@ public class TrafficStressAvoidanceRoutingTest {
 		double distance;
 	}
 
-	private RouteResult route(String tolerance, boolean conflictEnabled) throws Exception {
+	private RouteResult route(boolean lowStress) throws Exception {
 		RandomAccessFile raf = new RandomAccessFile(MAP, "r");
 		try {
 			BinaryMapIndexReader[] maps = new BinaryMapIndexReader[] {
 					new BinaryMapIndexReader(raf, new File(MAP))
 			};
 			Map<String, String> params = new HashMap<>();
-			if (conflictEnabled) {
-				params.put(GeneralRouter.TRAFFIC_STRESS_TOLERANCE, tolerance);
-			} else {
-				params.put(GeneralRouter.CONFLICT_LANE_TIME, "0");
-				params.put(GeneralRouter.CONFLICT_LANE_CHANGE_TIME, "0");
+			if (lowStress) {
+				params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
 			}
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
 			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
@@ -76,17 +73,12 @@ public class TrafficStressAvoidanceRoutingTest {
 	}
 
 	@Test
-	public void testWithoutConflictCostShorterUnprotectedLeftRouteWins() throws Exception {
-		assertDirectRoute(route("50", false));
+	public void testDirectRouteWinsWithoutConflictCost() throws Exception {
+		assertDirectRoute(route(false));
 	}
 
 	@Test
-	public void testLowStressToleranceUsesDirectRoute() throws Exception {
-		assertDirectRoute(route("0", true));
-	}
-
-	@Test
-	public void testBalancedStressToleranceUsesDirectRoute() throws Exception {
-		assertDirectRoute(route("50", true));
+	public void testLowStressUsesDirectRoute() throws Exception {
+		assertDirectRoute(route(true));
 	}
 }
