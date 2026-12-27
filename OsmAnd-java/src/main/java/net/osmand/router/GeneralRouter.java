@@ -67,7 +67,7 @@ public class GeneralRouter implements VehicleRouter {
 	public static final String HIGHWAY_COST_MULTIPLIER_PREFIX = "highway_cost_multiplier.";
 	public static final String HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX = "default";
 	public static final double DEFAULT_LANE_CONFLICT_TIME = 10.0;
-	public static final double DEFAULT_LANE_MERGE_TIME = 5.0;
+	public static final double DEFAULT_LANE_MERGE_TIME = 15.0;
 	private static final double MIN_DISTANCE_SLOPE_ROUND = 10;
 
 	private static boolean USE_CACHE = true;

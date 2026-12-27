@@ -113,10 +113,10 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 		val normalized = highway?.trim()?.lowercase() ?: return defaultHighwayCostMultiplierValue
 		highwayCostMultipliersValue[normalized]?.let { return it }
 		return when (normalized) {
-			"motorway", "motorway_link", "trunk", "trunk_link",
-			"primary", "primary_link" -> 50.0
-			"secondary", "secondary_link" -> 20.0
-			"tertiary", "tertiary_link" -> 5.0
+			"motorway", "motorway_link" -> 200.0
+			"trunk", "trunk_link", "primary", "primary_link" -> 100.0
+			"secondary", "secondary_link" -> 50.0
+			"tertiary", "tertiary_link" -> 2.0
 			else -> defaultHighwayCostMultiplierValue
 		}
 	}

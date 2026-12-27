@@ -279,21 +279,21 @@ public class JunctionConflictModelCompatTest {
 
 		assertEquals(20.0, assertSameVulnerableCostWithTurnLanesAndHighways("protected straight", false,
 				turnLanes, highways, protectedSpecs, 2, 0), DELTA);
-		assertEquals(87.71768915836716, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected straight", false,
+		assertEquals(168.49242404917498, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected straight", false,
 				turnLanes, highways, unprotectedSpecs, 2, 0), DELTA);
-		assertEquals(101.93939761691685, assertSameVulnerableCostWithTurnLanesAndHighways("left-hand unprotected straight",
+		assertEquals(179.7056274847714, assertSameVulnerableCostWithTurnLanesAndHighways("left-hand unprotected straight",
 				true, turnLanes, highways, unprotectedSpecs, 2, 0), DELTA);
-		assertEquals(2.23606797749979, assertSameVulnerableCostWithTurnLanesAndHighways("protected inner", false,
+		assertEquals(1.4142135623730951, assertSameVulnerableCostWithTurnLanesAndHighways("protected inner", false,
 				turnLanes, highways, protectedSpecs, 2, 3), DELTA);
-		assertEquals(49.67023288002548, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected inner", false,
+		assertEquals(86.26702730475881, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected inner", false,
 				turnLanes, highways, unprotectedSpecs, 2, 3), DELTA);
 		assertEquals(0.0, assertSameVulnerableCostWithTurnLanesAndHighways("protected outer", false,
 				turnLanes, highways, protectedSpecs, 2, 1), DELTA);
-		assertEquals(31.622776601683793, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected outer", false,
+		assertEquals(70.71067811865476, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected outer", false,
 				turnLanes, highways, unprotectedSpecs, 2, 1), DELTA);
-		assertEquals(6.708203932499369, assertSameVulnerableCostWithTurnLanesAndHighways("protected uturn", false,
+		assertEquals(8.485281374238571, assertSameVulnerableCostWithTurnLanesAndHighways("protected uturn", false,
 				turnLanes, highways, protectedSpecs, 2, 2), DELTA);
-		assertEquals(38.33098053418316, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected uturn", false,
+		assertEquals(79.19595949289332, assertSameVulnerableCostWithTurnLanesAndHighways("unprotected uturn", false,
 				turnLanes, highways, unprotectedSpecs, 2, 2), DELTA);
 	}
 
@@ -461,7 +461,7 @@ public class JunctionConflictModelCompatTest {
 				new net.osmand.shared.routing.JunctionConflictModel.NodeContext(Arrays.asList(sharedLegs), false),
 				sharedSouth, sharedNorth);
 
-		assertEquals(7.745966692414834, javaCost.getEffectiveLaneConflicts(), DELTA);
+		assertEquals(6.928203230275509, javaCost.getEffectiveLaneConflicts(), DELTA);
 		assertEquals(javaCost.getEffectiveLaneConflicts(), sharedCost.getEffectiveLaneConflicts(), DELTA);
 		assertEquals(javaCost.getLaneConflictSeconds(), sharedCost.getLaneConflictSeconds(), DELTA);
 		assertEquals(javaCost.getLaneMergeSeconds(), sharedCost.getLaneMergeSeconds(), DELTA);
@@ -536,8 +536,8 @@ public class JunctionConflictModelCompatTest {
 				sharedConfig.router.getConflictCostConfiguration();
 		assertEquals(10.0, javaConflict.getLaneConflictTimeSeconds(), DELTA);
 		assertEquals(10.0, sharedConflict.getLaneConflictTimeSeconds(), DELTA);
-		assertEquals(5.0, javaConflict.getLaneMergeTimeSeconds(), DELTA);
-		assertEquals(5.0, sharedConflict.getLaneMergeTimeSeconds(), DELTA);
+		assertEquals(15.0, javaConflict.getLaneMergeTimeSeconds(), DELTA);
+		assertEquals(15.0, sharedConflict.getLaneMergeTimeSeconds(), DELTA);
 		assertEquals(10.0, javaConflict.getProtectedBikeLaneCostBonus(), DELTA);
 		assertEquals(10.0, sharedConflict.getProtectedBikeLaneCostBonus(), DELTA);
 		String[] highways = { null, "motorway", "trunk", "primary", "secondary", "tertiary",

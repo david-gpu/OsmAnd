@@ -1339,7 +1339,7 @@ class GeneralRouter : VehicleRouter {
 		const val HIGHWAY_COST_MULTIPLIER_PREFIX = "highway_cost_multiplier."
 		const val HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX = "default"
 		const val DEFAULT_LANE_CONFLICT_TIME = 10.0
-		const val DEFAULT_LANE_MERGE_TIME = 5.0
+		const val DEFAULT_LANE_MERGE_TIME = 15.0
 
 		private const val MIN_DISTANCE_SLOPE_ROUND = 10.0
 

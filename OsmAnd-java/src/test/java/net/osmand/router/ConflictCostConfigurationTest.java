@@ -69,7 +69,7 @@ public class ConflictCostConfigurationTest {
 				.getConflictCostConfiguration();
 		assertNotNull(low);
 		assertEquals(10, low.getLaneConflictTimeSeconds(), 1e-6);
-		assertEquals(5, low.getLaneMergeTimeSeconds(), 1e-6);
+		assertEquals(15, low.getLaneMergeTimeSeconds(), 1e-6);
 		assertTrue(low.isEnabled());
 		assertTrue(low.isVulnerableUser());
 		assertTrue(low.isImplicitBicycleLane());
@@ -181,21 +181,21 @@ public class ConflictCostConfigurationTest {
 		assertEquals(1.0, config.getHighwayCostMultiplier(null), 1e-6);
 		assertEquals(1.0, config.getHighwayCostMultiplier("residential"), 1e-6);
 		assertEquals(1.0, config.getHighwayCostMultiplier("unclassified"), 1e-6);
-		assertEquals(5.0, config.getHighwayCostMultiplier("tertiary"), 1e-6);
-		assertEquals(5.0, config.getHighwayCostMultiplier("tertiary_link"), 1e-6);
-		assertEquals(20.0, config.getHighwayCostMultiplier("secondary"), 1e-6);
-		assertEquals(20.0, config.getHighwayCostMultiplier("secondary_link"), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier("primary"), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier("primary_link"), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier("trunk"), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier("trunk_link"), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier("motorway"), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier("motorway_link"), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier(" PRIMARY "), 1e-6);
+		assertEquals(2.0, config.getHighwayCostMultiplier("tertiary"), 1e-6);
+		assertEquals(2.0, config.getHighwayCostMultiplier("tertiary_link"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("secondary"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("secondary_link"), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultiplier("primary"), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultiplier("primary_link"), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultiplier("trunk"), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultiplier("trunk_link"), 1e-6);
+		assertEquals(200.0, config.getHighwayCostMultiplier("motorway"), 1e-6);
+		assertEquals(200.0, config.getHighwayCostMultiplier("motorway_link"), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultiplier(" PRIMARY "), 1e-6);
 		assertEquals(11.0, config.getHighwayCostMultiplier("residential", true), 1e-6);
-		assertEquals(15.0, config.getHighwayCostMultiplier("tertiary", true), 1e-6);
-		assertEquals(30.0, config.getHighwayCostMultiplier("secondary", true), 1e-6);
-		assertEquals(5.0, config.getHighwayCostMultiplier("tertiary", false), 1e-6);
+		assertEquals(12.0, config.getHighwayCostMultiplier("tertiary", true), 1e-6);
+		assertEquals(60.0, config.getHighwayCostMultiplier("secondary", true), 1e-6);
+		assertEquals(2.0, config.getHighwayCostMultiplier("tertiary", false), 1e-6);
 		assertEquals(10.0, config.getProtectedBikeLaneCostBonus(), 1e-6);
 		assertEquals(1.0, config.getDefaultHighwayCostMultiplier(), 1e-6);
 	}
@@ -223,7 +223,7 @@ public class ConflictCostConfigurationTest {
 		ConflictCostConfiguration conflictConfig = builder.build("bicycle", LIMITS, conflictOnly).router
 				.getConflictCostConfiguration();
 		assertEquals(7, conflictConfig.getLaneConflictTimeSeconds(), 1e-6);
-		assertEquals(5, conflictConfig.getLaneMergeTimeSeconds(), 1e-6);
+		assertEquals(15, conflictConfig.getLaneMergeTimeSeconds(), 1e-6);
 
 		Map<String, String> mergeOnly = new HashMap<>();
 		mergeOnly.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
@@ -278,8 +278,8 @@ public class ConflictCostConfigurationTest {
 		assertEquals(7.0, config.getHighwayCostMultiplier("residential"), 1e-6);
 		assertEquals(3.0, config.getHighwayCostMultiplier("unclassified"), 1e-6);
 		assertEquals(3.0, config.getHighwayCostMultiplier(null), 1e-6);
-		assertEquals(20.0, config.getHighwayCostMultiplier("secondary"), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier("primary"), 1e-6);
+		assertEquals(50.0, config.getHighwayCostMultiplier("secondary"), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultiplier("primary"), 1e-6);
 		assertEquals(102.5, config.getHighwayCostMultiplier("tertiary", true), 1e-6);
 		assertEquals(9.5, config.getHighwayCostMultiplier("residential", true), 1e-6);
 		assertEquals(2.5, config.getProtectedBikeLaneCostBonus(), 1e-6);
@@ -320,7 +320,7 @@ public class ConflictCostConfigurationTest {
 		assertEquals(7.0, config.getHighwayCostMultiplier("residential"), 1e-6);
 		assertEquals(3.0, config.getHighwayCostMultiplier("unclassified"), 1e-6);
 		assertEquals(3.0, config.getHighwayCostMultiplier(null), 1e-6);
-		assertEquals(50.0, config.getHighwayCostMultiplier("primary"), 1e-6);
+		assertEquals(100.0, config.getHighwayCostMultiplier("primary"), 1e-6);
 		assertEquals(120.0, config.getHighwayCostMultiplier("tertiary", true), 1e-6);
 		assertEquals(27.0, config.getHighwayCostMultiplier("residential", true), 1e-6);
 		assertEquals(20.0, config.getProtectedBikeLaneCostBonus(), 1e-6);

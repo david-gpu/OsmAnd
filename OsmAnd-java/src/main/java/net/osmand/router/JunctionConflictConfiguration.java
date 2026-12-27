@@ -247,17 +247,18 @@ public class JunctionConflictConfiguration {
 		switch (normalized) {
 			case "motorway":
 			case "motorway_link":
+				return 200.0;
 			case "trunk":
 			case "trunk_link":
 			case "primary":
 			case "primary_link":
-				return 50.0;
+				return 100.0;
 			case "secondary":
 			case "secondary_link":
-				return 20.0;
+				return 50.0;
 			case "tertiary":
 			case "tertiary_link":
-				return 5.0;
+				return 2.0;
 			default:
 				return defaultHighwayCostMultiplier;
 		}
