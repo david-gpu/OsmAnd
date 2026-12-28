@@ -66,8 +66,6 @@ public class WillowdaleChurchCrossingRoutingTest {
 
 	private static class RouteResult {
 		final List<Long> ways = new ArrayList<>();
-		double routingTime;
-		double distance;
 	}
 
 	private RouteResult route(boolean lowStress, List<LatLon> intermediates) throws Exception {
@@ -88,13 +86,11 @@ public class WillowdaleChurchCrossingRoutingTest {
 			ctx.leftSideNavigation = false;
 			List<RouteSegmentResult> segments = fe.searchRoute(ctx, START, END, intermediates).detailed;
 			RouteResult result = new RouteResult();
-			result.routingTime = ctx.routingTime;
 			for (RouteSegmentResult seg : segments) {
 				long id = ObfConstants.getOsmObjectId(seg.getObject());
 				if (result.ways.isEmpty() || result.ways.get(result.ways.size() - 1) != id) {
 					result.ways.add(id);
 				}
-				result.distance += seg.getDistance();
 			}
 			return result;
 		} finally {

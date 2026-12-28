@@ -1,91 +1,46 @@
 package net.osmand.router;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static net.osmand.router.RouteTestSupport.assertExcludesWay;
+import static net.osmand.router.RouteTestSupport.assertIncludesWay;
 
-import java.io.File;
-import java.io.RandomAccessFile;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import org.junit.Test;
 
-import net.osmand.binary.BinaryMapIndexReader;
-import net.osmand.binary.ObfConstants;
 import net.osmand.data.LatLon;
-import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
 
-/**
- * A cyclist riding straight through a signalized intersection should not detour
- * onto an offset signalized pedestrian crossing. Protected pedestrian crossings
- * conservatively charge right-turn-on-red conflicts, so the low-stress route
- * stays on the road instead of using the crossing as a conflict-exempt bypass.
- */
 public class IntersectionBypassRoutingTest {
 
 	private static final String MAP = "src/test/resources/routing/intersection_bypass_test.obf";
-	private static final RoutingMemoryLimits MEMORY_LIMITS = new RoutingMemoryLimits(64, 64);
 	private static final LatLon START = new LatLon(52.0, 13.0002);
 	private static final LatLon END = new LatLon(52.0, 13.0038);
 
 	private static final long MAIN_STREET = 101L;
+	private static final long CROSS_STREET = 102L;
 	private static final long WEST_SIDEWALK = 103L;
 	private static final long PEDESTRIAN_CROSSING = 104L;
 	private static final long EAST_SIDEWALK = 105L;
 
-	private static class RouteResult {
-		final List<Long> ways = new ArrayList<>();
-		double time;
-	}
-
-	private RouteResult route(boolean lowStress, boolean conflictEnabled) throws Exception {
-		RandomAccessFile raf = new RandomAccessFile(MAP, "r");
-		try {
-			BinaryMapIndexReader[] maps = new BinaryMapIndexReader[] {
-					new BinaryMapIndexReader(raf, new File(MAP))
-			};
-			Map<String, String> params = new HashMap<>();
-			if (conflictEnabled) {
-				if (lowStress) {
-					params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
-				}
-			} else {
-				params.put(GeneralRouter.LANE_CONFLICT_TIME, "0");
-				params.put(GeneralRouter.LANE_MERGE_TIME, "0");
+	private RouteTestSupport.RouteResult route(boolean lowStress, boolean conflictEnabled) throws Exception {
+		Map<String, String> params = new HashMap<>();
+		if (conflictEnabled) {
+			if (lowStress) {
+				params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
 			}
-			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
-			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
-			fe.CALCULATE_MISSING_MAPS = false;
-			RoutingContext ctx = fe.buildRoutingContext(config, null, maps,
-					RoutePlannerFrontEnd.RouteCalculationMode.NORMAL);
-			ctx.leftSideNavigation = false;
-			List<RouteSegmentResult> segments = fe.searchRoute(ctx, START, END, Collections.emptyList()).detailed;
-			RouteResult result = new RouteResult();
-			for (RouteSegmentResult seg : segments) {
-				long id = ObfConstants.getOsmObjectId(seg.getObject());
-				if (result.ways.isEmpty() || result.ways.get(result.ways.size() - 1) != id) {
-					result.ways.add(id);
-				}
-			}
-			result.time = ctx.routingTime;
-			return result;
-		} finally {
-			raf.close();
+		} else {
+			params.put(GeneralRouter.LANE_CONFLICT_TIME, "0");
+			params.put(GeneralRouter.LANE_MERGE_TIME, "0");
 		}
+		return RouteTestSupport.route(MAP, "bicycle", START, END, params);
 	}
 
-	private void assertStaysOnMainStreet(RouteResult route) {
-		assertTrue("Expected route on Main Street: " + route.ways, route.ways.contains(MAIN_STREET));
-		assertFalse("Route must not use the offset pedestrian crossing: " + route.ways,
-				route.ways.contains(PEDESTRIAN_CROSSING));
-		assertFalse("Route must not detour onto the west sidewalk: " + route.ways,
-				route.ways.contains(WEST_SIDEWALK));
-		assertFalse("Route must not detour onto the east sidewalk: " + route.ways,
-				route.ways.contains(EAST_SIDEWALK));
+	private void assertStaysOnMainStreet(RouteTestSupport.RouteResult route) {
+		assertIncludesWay(route, MAIN_STREET);
+		assertExcludesWay(route, CROSS_STREET);
+		assertExcludesWay(route, WEST_SIDEWALK);
+		assertExcludesWay(route, PEDESTRIAN_CROSSING);
+		assertExcludesWay(route, EAST_SIDEWALK);
 	}
 
 	@Test
@@ -95,14 +50,15 @@ public class IntersectionBypassRoutingTest {
 
 	@Test
 	public void testLowStressStaysOnMainStreetBecauseProtectedCrossingIsNotConflictExempt() throws Exception {
-		RouteResult route = route(true, true);
-		assertStaysOnMainStreet(route);
+		assertStaysOnMainStreet(route(true, true));
 	}
 
 	@Test
-	public void testDirectSetsConflictAndMergeCostsToZero() throws Exception {
-		RouteResult direct = route(false, true);
-		RouteResult noConflictCost = route(false, false);
-		assertEquals(noConflictCost.time, direct.time, 1e-3);
+	public void testDirectRouteMatchesNoConflictCostRoute() throws Exception {
+		RouteTestSupport.RouteResult direct = route(false, true);
+		RouteTestSupport.RouteResult noConflictCost = route(false, false);
+		assertStaysOnMainStreet(direct);
+		assertStaysOnMainStreet(noConflictCost);
+		RouteTestSupport.assertSameRoute(noConflictCost, direct);
 	}
 }
