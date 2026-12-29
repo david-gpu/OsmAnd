@@ -69,6 +69,7 @@ public class GeneralRouter implements VehicleRouter {
 	public static final double DEFAULT_LANE_CONFLICT_TIME = 10.0;
 	public static final double DEFAULT_LANE_MERGE_TIME = 15.0;
 	private static final double MIN_DISTANCE_SLOPE_ROUND = 10;
+	private static final double MAX_INCLINATION = 0.20;
 
 	private static boolean USE_CACHE = true;
 	public static long TIMER = 0;
@@ -659,7 +660,7 @@ public class GeneralRouter implements VehicleRouter {
 			double dist = startIndex < endIndex ? heightArray[2 * knext] : heightArray[2 * k]  ;
 			double diff = heightArray[2 * knext + 1] - heightArray[2 * k + 1] ;
 			if(diff != 0 && dist > 0) {
-				double incl = Math.abs(diff / Math.max(dist, MIN_DISTANCE_SLOPE_ROUND));
+				double incl = Math.min(Math.abs(diff / Math.max(dist, MIN_DISTANCE_SLOPE_ROUND)), MAX_INCLINATION);
 				int percentIncl = (int) (incl * 100);
 				percentIncl = (percentIncl + 2)/ 3 * 3 - 2; // 1, 4, 7, 10, .   
 				if(percentIncl >= 1) {

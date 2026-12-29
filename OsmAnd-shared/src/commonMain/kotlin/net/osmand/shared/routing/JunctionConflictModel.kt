@@ -128,7 +128,7 @@ open class JunctionConflictConfiguration @JvmOverloads constructor(
 
 	fun isAllowedUnprotectedCrossingTurnHighway(highway: String?): Boolean =
 		when (highway?.trim()?.lowercase()) {
-			"residential", "service", "living_street" -> true
+			"residential", "service", "living_street", "tertiary" -> true
 			else -> false
 		}
 

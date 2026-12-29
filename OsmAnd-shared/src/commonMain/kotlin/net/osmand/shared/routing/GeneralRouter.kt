@@ -508,7 +508,7 @@ class GeneralRouter : VehicleRouter {
 			val dist = if (startIndex < endIndex) heightArray[2 * knext].toDouble() else heightArray[2 * k].toDouble()
 			val diff = (heightArray[2 * knext + 1] - heightArray[2 * k + 1]).toDouble()
 			if (diff != 0.0 && dist > 0) {
-				val incl = abs(diff / max(dist, MIN_DISTANCE_SLOPE_ROUND))
+				val incl = min(abs(diff / max(dist, MIN_DISTANCE_SLOPE_ROUND)), MAX_INCLINATION)
 				var percentIncl = (incl * 100).toInt()
 				percentIncl = (percentIncl + 2) / 3 * 3 - 2 // 1, 4, 7, 10, .
 				if (percentIncl >= 1) {
@@ -1340,8 +1340,8 @@ class GeneralRouter : VehicleRouter {
 		const val HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX = "default"
 		const val DEFAULT_LANE_CONFLICT_TIME = 10.0
 		const val DEFAULT_LANE_MERGE_TIME = 15.0
-
 		private const val MIN_DISTANCE_SLOPE_ROUND = 10.0
+		private const val MAX_INCLINATION = 0.20
 
 		private const val USE_CACHE = true
 

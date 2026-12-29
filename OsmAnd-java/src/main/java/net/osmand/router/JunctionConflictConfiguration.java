@@ -277,6 +277,7 @@ public class JunctionConflictConfiguration {
 			case "residential":
 			case "service":
 			case "living_street":
+			case "tertiary":
 				return true;
 			default:
 				return false;
