@@ -23,19 +23,19 @@ public class JunctionConflictOverridesTest {
 	private static final String VALID_CONTENT =
 			"# Junction conflict runtime overrides\n"
 			+ "\n"
-			+ "default_lane_conflict_time=10\n"
-			+ "default_lane_merge_time=15\n"
+			+ "default_lane_conflict_time=4\n"
+			+ "default_lane_merge_time=6\n"
 			+ "protected_bike_lane_cost_bonus=10.0\n"
-			+ "highway_cost_multiplier.motorway=200.0\n"
-			+ "highway_cost_multiplier.motorway_link=200.0\n"
-			+ "highway_cost_multiplier.trunk=100.0\n"
-			+ "highway_cost_multiplier.trunk_link=100.0\n"
-			+ "highway_cost_multiplier.primary=100.0\n"
-			+ "highway_cost_multiplier.primary_link=100.0\n"
-			+ "highway_cost_multiplier.secondary=50.0\n"
-			+ "highway_cost_multiplier.secondary_link=50.0\n"
-			+ "highway_cost_multiplier.tertiary=2.0\n"
-			+ "highway_cost_multiplier.tertiary_link=2.0\n"
+			+ "highway_cost_multiplier.motorway=500.0\n"
+			+ "highway_cost_multiplier.motorway_link=500.0\n"
+			+ "highway_cost_multiplier.trunk=250.0\n"
+			+ "highway_cost_multiplier.trunk_link=250.0\n"
+			+ "highway_cost_multiplier.primary=250.0\n"
+			+ "highway_cost_multiplier.primary_link=250.0\n"
+			+ "highway_cost_multiplier.secondary=125.0\n"
+			+ "highway_cost_multiplier.secondary_link=125.0\n"
+			+ "highway_cost_multiplier.tertiary=5.0\n"
+			+ "highway_cost_multiplier.tertiary_link=5.0\n"
 			+ "highway_cost_multiplier.default=1.0\n";
 
 	private static File tempFile(String content) throws IOException {
@@ -74,10 +74,10 @@ public class JunctionConflictOverridesTest {
 		Map<String, String> overrides = JunctionConflictOverrides.load(file);
 		assertEquals(JunctionConflictOverrides.REQUIRED_KEYS.size(), overrides.size());
 		assertEquals(new HashSet<>(JunctionConflictOverrides.REQUIRED_KEYS), overrides.keySet());
-		assertEquals("10", overrides.get("default_lane_conflict_time"));
-		assertEquals("15", overrides.get("default_lane_merge_time"));
+		assertEquals("4", overrides.get("default_lane_conflict_time"));
+		assertEquals("6", overrides.get("default_lane_merge_time"));
 		assertEquals("10.0", overrides.get("protected_bike_lane_cost_bonus"));
-		assertEquals("200.0", overrides.get("highway_cost_multiplier.motorway"));
+		assertEquals("500.0", overrides.get("highway_cost_multiplier.motorway"));
 		assertEquals("1.0", overrides.get("highway_cost_multiplier.default"));
 	}
 
@@ -89,7 +89,7 @@ public class JunctionConflictOverridesTest {
 
 	@Test
 	public void testMissingKeyRejected() throws IOException {
-		String content = VALID_CONTENT.replace("highway_cost_multiplier.tertiary_link=2.0\n", "");
+		String content = VALID_CONTENT.replace("highway_cost_multiplier.tertiary_link=5.0\n", "");
 		assertInvalid(content, "missing key", "highway_cost_multiplier.tertiary_link");
 	}
 
@@ -114,7 +114,7 @@ public class JunctionConflictOverridesTest {
 	@Test
 	public void testInvalidValuesRejected() throws IOException {
 		for (String value : Arrays.asList("not-a-number", "-1", "NaN", "Infinity", "")) {
-			String content = VALID_CONTENT.replace("highway_cost_multiplier.tertiary=2.0",
+			String content = VALID_CONTENT.replace("highway_cost_multiplier.tertiary=5.0",
 					"highway_cost_multiplier.tertiary=" + value);
 			assertInvalid(content, "invalid value", "highway_cost_multiplier.tertiary");
 		}
@@ -136,10 +136,10 @@ public class JunctionConflictOverridesTest {
 	@Test
 	public void testLoadedMapReachesRouterConfiguration() throws IOException {
 		String content = VALID_CONTENT
-				.replace("default_lane_conflict_time=10", "default_lane_conflict_time=12.5")
-				.replace("default_lane_merge_time=15", "default_lane_merge_time=6.5")
+				.replace("default_lane_conflict_time=4", "default_lane_conflict_time=12.5")
+				.replace("default_lane_merge_time=6", "default_lane_merge_time=6.5")
 				.replace("protected_bike_lane_cost_bonus=10.0", "protected_bike_lane_cost_bonus=2.5")
-				.replace("highway_cost_multiplier.tertiary=2.0", "highway_cost_multiplier.tertiary=100.0")
+				.replace("highway_cost_multiplier.tertiary=5.0", "highway_cost_multiplier.tertiary=100.0")
 				.replace("highway_cost_multiplier.default=1.0", "highway_cost_multiplier.default=3.0");
 		Map<String, String> params = new HashMap<>(JunctionConflictOverrides.load(tempFile(content)));
 		params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");

@@ -1338,8 +1338,8 @@ class GeneralRouter : VehicleRouter {
 		const val PROTECTED_BIKE_LANE_COST_BONUS_PARAM = "protected_bike_lane_cost_bonus"
 		const val HIGHWAY_COST_MULTIPLIER_PREFIX = "highway_cost_multiplier."
 		const val HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX = "default"
-		const val DEFAULT_LANE_CONFLICT_TIME = 10.0
-		const val DEFAULT_LANE_MERGE_TIME = 15.0
+		const val DEFAULT_LANE_CONFLICT_TIME = 4.0
+		const val DEFAULT_LANE_MERGE_TIME = 6.0
 		private const val MIN_DISTANCE_SLOPE_ROUND = 10.0
 		private const val MAX_INCLINATION = 0.20
 
