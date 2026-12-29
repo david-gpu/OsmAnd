@@ -28,6 +28,7 @@ public class MidtownTorontoBicycleRoutingTest {
 	private static final String MAP = "src/test/resources/routing/midtown_toronto_bicycle_test.obf";
 	private static final RoutingMemoryLimits MEMORY_LIMITS = new RoutingMemoryLimits(64, 64);
 	private static final double TOLERANCE_METERS = 10.0;
+	private static final double EXCLUDED_TOLERANCE_METERS = 20.0;
 
 	private static final LatLon[] STARTS = {
 			new LatLon(43.78586869, -79.40101252),
@@ -44,7 +45,8 @@ public class MidtownTorontoBicycleRoutingTest {
 	private static final LatLon[] EXCLUDED_NODES = {
 			new LatLon(43.78712082, -79.39788326),
 			new LatLon(43.78717699, -79.39749690),
-			new LatLon(43.78824335, -79.39548420)
+			new LatLon(43.78824335, -79.39548420),
+			new LatLon(43.78804826, -79.39701354)
 	};
 
 	private final int startIndex;
@@ -145,8 +147,8 @@ public class MidtownTorontoBicycleRoutingTest {
 		for (LatLon excluded : EXCLUDED_NODES) {
 			double excludedDistance = distanceToPolyline(excluded, route.points);
 			assertTrue(String.format(Locale.US, "%s must exclude node %s: distance %.1f m is within %.1f m",
-					context, excluded, excludedDistance, TOLERANCE_METERS),
-					excludedDistance > TOLERANCE_METERS);
+					context, excluded, excludedDistance, EXCLUDED_TOLERANCE_METERS),
+					excludedDistance > EXCLUDED_TOLERANCE_METERS);
 		}
 	}
 }
