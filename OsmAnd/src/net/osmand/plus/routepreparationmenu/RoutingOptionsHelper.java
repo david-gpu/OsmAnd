@@ -531,10 +531,6 @@ public class RoutingOptionsHelper {
 				rp.activeIconId = R.drawable.ic_action_altitude_average;
 				rp.disabledIconId = R.drawable.ic_action_altitude_average;
 			}
-			case LOW_TRAFFIC_STRESS_TOLERANCE -> {
-				rp.activeIconId = R.drawable.ic_action_bicycle_dark;
-				rp.disabledIconId = R.drawable.ic_action_bicycle_dark;
-			}
 			case AVOID_MOTORWAY, ALLOW_MOTORWAYS, PREFER_MOTORWAYS -> {
 				rp.activeIconId = R.drawable.ic_action_motorways;
 				rp.disabledIconId = R.drawable.ic_action_avoid_motorways;

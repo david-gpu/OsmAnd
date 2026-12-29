@@ -29,14 +29,10 @@ import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
  * Longmore Street. McKee, Norton and Parkview cross Willowdale without
  * signals.</p>
  *
- * <p>These tests characterize the current routing behavior: with the
- * protected-bike-lane bonus, the highway multipliers, and the
- * right-turn-on-red conflicts on protected pedestrian crossings, low-stress
- * routing crosses Willowdale Avenue via the unprotected McKee Avenue road
- * intersection instead of the signalized Church Avenue road intersection.
- * Direct routing uses the unprotected Norton Avenue crossing. The protected
- * Church footway crossing is not selected at low stress, for direct routing,
- * or even when Church Avenue east is forced.</p>
+ * <p>These tests characterize the routing XML turn-cost behavior. The route
+ * crosses Willowdale Avenue via McKee Avenue rather than Church Avenue or the
+ * protected Church footway crossing. Forcing Church Avenue still uses Church
+ * Avenue east rather than the protected footway crossing.</p>
  */
 public class WillowdaleChurchCrossingRoutingTest {
 
@@ -54,6 +50,7 @@ public class WillowdaleChurchCrossingRoutingTest {
 	private static final long MCKEE_WEST = 507689462L;
 	private static final long MCKEE_EAST = 79424477L;
 	private static final long LONGMORE = 14884394L;
+	private static final long PARKVIEW = 18961144L;
 	private static final long NORTON_WEST = 18963868L;
 	private static final long NORTON_EAST = 35345411L;
 	private static final long CHURCH_WEST = 1445381363L;
@@ -68,16 +65,13 @@ public class WillowdaleChurchCrossingRoutingTest {
 		final List<Long> ways = new ArrayList<>();
 	}
 
-	private RouteResult route(boolean lowStress, List<LatLon> intermediates) throws Exception {
+	private RouteResult route(List<LatLon> intermediates) throws Exception {
 		RandomAccessFile raf = new RandomAccessFile(MAP, "r");
 		try {
 			BinaryMapIndexReader[] maps = new BinaryMapIndexReader[] {
 					new BinaryMapIndexReader(raf, new File(MAP))
 			};
 			Map<String, String> params = new HashMap<>();
-			if (lowStress) {
-				params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
-			}
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
 			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
 			fe.CALCULATE_MISSING_MAPS = false;
@@ -98,13 +92,13 @@ public class WillowdaleChurchCrossingRoutingTest {
 		}
 	}
 
-	private RouteResult route(boolean lowStress) throws Exception {
-		return route(lowStress, Collections.emptyList());
+	private RouteResult route() throws Exception {
+		return route(Collections.emptyList());
 	}
 
 	@Test
-	public void testLowStressUsesMcKeeAvenueIntersection() throws Exception {
-		RouteResult route = route(true);
+	public void testRouteUsesMcKeeAvenueIntersection() throws Exception {
+		RouteResult route = route();
 		assertTrue("Expected the route to use McKee Avenue west and east: " + route.ways,
 				route.ways.contains(MCKEE_WEST) && route.ways.contains(MCKEE_EAST));
 		assertFalse("Expected the route not to use Church Avenue: " + route.ways,
@@ -116,31 +110,8 @@ public class WillowdaleChurchCrossingRoutingTest {
 	}
 
 	@Test
-	public void testDirectUsesUnprotectedNortonAvenueCrossing() throws Exception {
-		RouteResult route = route(false);
-		assertTrue("Expected the direct route to use Norton Avenue: " + route.ways,
-				route.ways.contains(NORTON_WEST) && route.ways.contains(NORTON_EAST));
-		assertFalse("Expected the protected Church/Willowdale crossing not to be used: " + route.ways,
-				route.ways.contains(CHURCH_WILLOWDALE_CROSSING));
-	}
-
-	@Test
-	public void testProtectedChurchCrossingNotSelectedForLowStressOrDirect() throws Exception {
-		RouteResult lowStress = route(true);
-		assertFalse("Low-stress should not select the protected Church footway crossing: " + lowStress.ways,
-				lowStress.ways.contains(CHURCH_WILLOWDALE_CROSSING));
-		assertTrue("Low-stress should use the McKee Avenue road intersection: " + lowStress.ways,
-				lowStress.ways.contains(MCKEE_WEST) && lowStress.ways.contains(MCKEE_EAST));
-		RouteResult direct = route(false);
-		assertFalse("Direct should not select the protected Church footway crossing: " + direct.ways,
-				direct.ways.contains(CHURCH_WILLOWDALE_CROSSING));
-		assertFalse("Direct should not use Church Avenue: " + direct.ways,
-				direct.ways.contains(CHURCH_WEST) || direct.ways.contains(CHURCH_EAST));
-	}
-
-	@Test
-	public void testForcedLowStressChurchRouteUsesChurchAvenueEast() throws Exception {
-		RouteResult forced = route(true, Arrays.asList(CHURCH_LONGMORE));
+	public void testForcedChurchRouteUsesChurchAvenueEast() throws Exception {
+		RouteResult forced = route(Arrays.asList(CHURCH_LONGMORE));
 		assertFalse("Forced route should not use the protected Church/Willowdale footway crossing: " + forced.ways,
 				forced.ways.contains(CHURCH_WILLOWDALE_CROSSING));
 		assertTrue("Forced route should use Church Avenue west (way 1445381363): " + forced.ways,

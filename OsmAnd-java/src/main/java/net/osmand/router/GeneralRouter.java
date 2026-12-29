@@ -57,17 +57,6 @@ public class GeneralRouter implements VehicleRouter {
 	public static final String WEIGHT_RATING = "weightrating";
 	public static final String ALLOW_VIA_FERRATA = "allow_via_ferrata";
 	public static final String CHECK_ALLOW_PRIVATE_NEEDED = "check_allow_private_needed";
-	public static final String LANE_CONFLICT_TIME = "lane_conflict_time";
-	public static final String LANE_MERGE_TIME = "lane_merge_time";
-	public static final String LOW_TRAFFIC_STRESS_TOLERANCE = "low_traffic_stress_tolerance";
-	public static final String CONFLICT_EXEMPT_HIGHWAYS = "conflictExemptHighways";
-	public static final String DEFAULT_LANE_CONFLICT_TIME_PARAM = "default_lane_conflict_time";
-	public static final String DEFAULT_LANE_MERGE_TIME_PARAM = "default_lane_merge_time";
-	public static final String PROTECTED_BIKE_LANE_COST_BONUS_PARAM = "protected_bike_lane_cost_bonus";
-	public static final String HIGHWAY_COST_MULTIPLIER_PREFIX = "highway_cost_multiplier.";
-	public static final String HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX = "default";
-	public static final double DEFAULT_LANE_CONFLICT_TIME = 4.0;
-	public static final double DEFAULT_LANE_MERGE_TIME = 6.0;
 	private static final double MIN_DISTANCE_SLOPE_ROUND = 10;
 	private static final double MAX_INCLINATION = 0.20;
 
@@ -107,16 +96,6 @@ public class GeneralRouter implements VehicleRouter {
 	private TLongHashSet impassableRoads;
 	
 	private GeneralRouterProfile profile;
-	public double laneConflictTime;
-	public double laneMergeTime;
-	public String conflictExemptHighwaysValue = "";
-	private Set<String> conflictExemptHighways = Collections.emptySet();
-	private double defaultLaneConflictTime = DEFAULT_LANE_CONFLICT_TIME;
-	private double defaultLaneMergeTime = DEFAULT_LANE_MERGE_TIME;
-	private Map<String, Double> conflictHighwayCostMultipliers = Collections.emptyMap();
-	private double conflictDefaultHighwayCostMultiplier = JunctionConflictConfiguration.DEFAULT_HIGHWAY_COST_MULTIPLIER;
-	private double conflictProtectedBikeLaneCostBonus = JunctionConflictConfiguration.PROTECTED_BIKE_LANE_COST_BONUS;
-	private ConflictCostConfiguration conflictConfiguration = ConflictCostConfiguration.disabled();
 	
 	Map<RouteRegion, Map<IntHolder, Float>>[] evalCache;
 
@@ -134,12 +113,24 @@ public class GeneralRouter implements VehicleRouter {
 		ONEWAY("oneway"),
 		PENALTY_TRANSITION("penalty_transition"),
 		OBSTACLE_SRTM_ALT_SPEED("obstacle_srtm_alt_speed"),
-		AREA("area");
+		AREA("area"),
+		UNPROTECTED_LEFT_TURN_COST("unprotectedLeftTurnCost"),
+		PROTECTED_LEFT_TURN_COST("protectedLeftTurnCost"),
+		UNPROTECTED_RIGHT_TURN_COST("unprotectedRightTurnCost"),
+		PROTECTED_RIGHT_TURN_COST("protectedRightTurnCost"),
+		UNPROTECTED_STRAIGHT_COST("unprotectedStraightCost"),
+		PROTECTED_STRAIGHT_COST("protectedStraightCost"),
+		UNPROTECTED_UTURN_COST("unprotectedUTurnCost"),
+		PROTECTED_UTURN_COST("protectedUTurnCost");
 		public final String nm; 
 		RouteDataObjectAttribute(String name) {
 			nm = name;
 		}
 		
+		public boolean isTurnCost() {
+			return ordinal() >= UNPROTECTED_LEFT_TURN_COST.ordinal();
+		}
+
 		public static RouteDataObjectAttribute getValueOf(String s){
 			for(RouteDataObjectAttribute a : RouteDataObjectAttribute.values()){
 				if(a.nm.equals(s)){
@@ -175,38 +166,11 @@ public class GeneralRouter implements VehicleRouter {
 		ruleToValue = parent.ruleToValue;
 		parameters = parent.parameters;
 		profileName = parent.profileName;
-		boolean vulnerableProfile = isVulnerableProfile(profile);
-		boolean hasLegacyLaneCosts = params.containsKey(LANE_CONFLICT_TIME)
-				|| params.containsKey(LANE_MERGE_TIME);
-		boolean lowStress = parseSilentBoolean(params.get(LOW_TRAFFIC_STRESS_TOLERANCE), false);
-		defaultLaneConflictTime = params.containsKey(DEFAULT_LANE_CONFLICT_TIME_PARAM)
-				? parseRequiredNonNegativeDouble(params.get(DEFAULT_LANE_CONFLICT_TIME_PARAM),
-						DEFAULT_LANE_CONFLICT_TIME_PARAM)
-				: DEFAULT_LANE_CONFLICT_TIME;
-		defaultLaneMergeTime = params.containsKey(DEFAULT_LANE_MERGE_TIME_PARAM)
-				? parseRequiredNonNegativeDouble(params.get(DEFAULT_LANE_MERGE_TIME_PARAM),
-						DEFAULT_LANE_MERGE_TIME_PARAM)
-				: DEFAULT_LANE_MERGE_TIME;
-		conflictProtectedBikeLaneCostBonus = params.containsKey(PROTECTED_BIKE_LANE_COST_BONUS_PARAM)
-				? parseRequiredNonNegativeDouble(params.get(PROTECTED_BIKE_LANE_COST_BONUS_PARAM),
-						PROTECTED_BIKE_LANE_COST_BONUS_PARAM)
-				: JunctionConflictConfiguration.PROTECTED_BIKE_LANE_COST_BONUS;
-		parseConflictHighwayCostMultipliers(params);
-		if (hasLegacyLaneCosts) {
-			laneConflictTime = parseLaneTimeWeight(params.get(LANE_CONFLICT_TIME));
-			laneMergeTime = parseLaneTimeWeight(params.get(LANE_MERGE_TIME));
-		} else if (lowStress && vulnerableProfile) {
-			laneConflictTime = defaultLaneConflictTime;
-			laneMergeTime = defaultLaneMergeTime;
-		} else {
-			laneConflictTime = 0;
-			laneMergeTime = 0;
-		}
-		updateConflictConfiguration();
 		
 		objectAttributes = new RouteAttributeContext[RouteDataObjectAttribute.values().length];
 		for (int i = 0; i < objectAttributes.length; i++) {
-			objectAttributes[i] = new RouteAttributeContext(parent.objectAttributes[i], params);
+			objectAttributes[i] = new RouteAttributeContext(parent.objectAttributes[i], params,
+					RouteDataObjectAttribute.values()[i]);
 		}
 		shortestRoute = params.containsKey(USE_SHORTEST_WAY) && parseSilentBoolean(params.get(USE_SHORTEST_WAY), false);
 		heightObstacles = params.containsKey(USE_HEIGHT_OBSTACLES) && parseSilentBoolean(params.get(USE_HEIGHT_OBSTACLES), false);
@@ -249,7 +213,7 @@ public class GeneralRouter implements VehicleRouter {
 		}
 		objectAttributes = new RouteAttributeContext[RouteDataObjectAttribute.values().length];
 		for (int i = 0; i < objectAttributes.length; i++) {
-			objectAttributes[i] = new RouteAttributeContext();
+			objectAttributes[i] = new RouteAttributeContext(RouteDataObjectAttribute.values()[i]);
 		}
 		universalRules = new LinkedHashMap<String, Integer>();
 		universalRulesById = new ArrayList<String>();
@@ -338,112 +302,25 @@ public class GeneralRouter implements VehicleRouter {
 			shortWaySlightTurn = parseSilentFloat(v, shortWaySlightTurn);
 		} else if (k.equals("shortWayRoundaboutTurn")) {
 			shortWayRoundaboutTurn = parseSilentFloat(v, shortWayRoundaboutTurn);
-		} else if (k.equals(CONFLICT_EXEMPT_HIGHWAYS)) {
-			conflictExemptHighwaysValue = v == null ? "" : v;
-			conflictExemptHighways = JunctionConflictConfiguration.parseExemptHighways(v);
-			updateConflictConfiguration();
 		}
 	}
 
-	private void parseConflictHighwayCostMultipliers(Map<String, String> params) {
-		Map<String, Double> overrides = new LinkedHashMap<>();
-		double defaultMultiplier = JunctionConflictConfiguration.DEFAULT_HIGHWAY_COST_MULTIPLIER;
-		boolean defaultMultiplierSet = false;
-		for (Entry<String, String> entry : params.entrySet()) {
-			String key = entry.getKey();
-			if (key == null || !key.startsWith(HIGHWAY_COST_MULTIPLIER_PREFIX)) {
-				continue;
-			}
-			String suffix = key.substring(HIGHWAY_COST_MULTIPLIER_PREFIX.length()).trim()
-					.toLowerCase(Locale.ROOT);
-			if (suffix.isEmpty()) {
-				throw new IllegalArgumentException("Empty highway cost multiplier key: " + key);
-			}
-			double value = parseRequiredNonNegativeDouble(entry.getValue(), key);
-			if (HIGHWAY_COST_MULTIPLIER_DEFAULT_SUFFIX.equals(suffix)) {
-				if (defaultMultiplierSet) {
-					throw new IllegalArgumentException(
-							"Duplicate highway cost multiplier for '" + suffix + "'");
-				}
-				defaultMultiplier = value;
-				defaultMultiplierSet = true;
-			} else {
-				if (overrides.containsKey(suffix)) {
-					throw new IllegalArgumentException(
-							"Duplicate highway cost multiplier for '" + suffix + "'");
-				}
-				overrides.put(suffix, value);
-			}
-		}
-		conflictHighwayCostMultipliers = Collections.unmodifiableMap(overrides);
-		conflictDefaultHighwayCostMultiplier = defaultMultiplier;
-	}
-
-	private static double parseRequiredNonNegativeDouble(String value, String key) {
+	public double evaluateTurnCost(RouteDataObject road, RouteDataObjectAttribute attribute) {
+		Float value = getCache(attribute, road);
 		if (value == null) {
-			throw new IllegalArgumentException("Missing numeric value for parameter " + key);
+			value = getObjContext(attribute).evaluateFloat(road, 0f);
+			putCache(attribute, road, value);
 		}
-		String trimmed = value.trim();
-		if (trimmed.isEmpty()) {
-			throw new IllegalArgumentException("Missing numeric value for parameter " + key);
-		}
-		double parsed;
-		try {
-			parsed = Double.parseDouble(trimmed);
-		} catch (NumberFormatException e) {
-			throw new IllegalArgumentException("Invalid numeric value for parameter " + key + ": " + value, e);
-		}
-		if (Double.isNaN(parsed) || Double.isInfinite(parsed) || parsed < 0) {
-			throw new IllegalArgumentException(
-					"Invalid numeric value for parameter " + key + ": " + value);
-		}
-		return parsed;
+		return value;
 	}
 
-	private void updateConflictConfiguration() {
-		conflictConfiguration = new ConflictCostConfiguration(laneConflictTime, laneMergeTime,
-				conflictExemptHighways, isVulnerableProfile(profile), profile == GeneralRouterProfile.BICYCLE,
-				conflictHighwayCostMultipliers, conflictDefaultHighwayCostMultiplier,
-				conflictProtectedBikeLaneCostBonus);
-	}
-
-	private static boolean isVulnerableProfile(GeneralRouterProfile profile) {
-		return profile == GeneralRouterProfile.BICYCLE || profile == GeneralRouterProfile.PEDESTRIAN;
-	}
-
-	private static double parseLaneTimeWeight(String value) {
-		if (value == null) {
-			return 0;
-		}
-		try {
-			double parsed = Double.parseDouble(value.trim());
-			if (Double.isNaN(parsed) || Double.isInfinite(parsed) || parsed < 0) {
-				return 0;
+	public boolean hasTurnCosts() {
+		for (RouteDataObjectAttribute attribute : RouteDataObjectAttribute.values()) {
+			if (attribute.isTurnCost() && getObjContext(attribute).getRules().length > 0) {
+				return true;
 			}
-			return parsed;
-		} catch (NumberFormatException e) {
-			return 0;
 		}
-	}
-
-	public JunctionConflictConfiguration getJunctionConflictConfiguration() {
-		return conflictConfiguration;
-	}
-
-	public ConflictCostConfiguration getConflictCostConfiguration() {
-		return conflictConfiguration;
-	}
-
-	public double getLaneConflictTimeSeconds() {
-		return conflictConfiguration.getLaneConflictTimeSeconds();
-	}
-
-	public double getLaneMergeTimeSeconds() {
-		return conflictConfiguration.getLaneMergeTimeSeconds();
-	}
-
-	public Set<String> getConflictExemptHighways() {
-		return conflictConfiguration.getExemptHighways();
+		return false;
 	}
 	
 	public RouteAttributeContext getObjContext(RouteDataObjectAttribute a) {
@@ -528,6 +405,9 @@ public class GeneralRouter implements VehicleRouter {
 	private Object parseValue(String value, String type) {
 		float vl = -1;
 		value = value.trim();
+		if ("inf".equalsIgnoreCase(value) || "infinity".equalsIgnoreCase(value)) {
+			return Float.POSITIVE_INFINITY;
+		}
 		if("speed".equals(type)) {
 			vl = RouteDataObject.parseSpeed(value, vl);
 		} else if("weight".equals(type)) {
@@ -968,10 +848,14 @@ public class GeneralRouter implements VehicleRouter {
 	public class RouteAttributeContext {
 		List<RouteAttributeEvalRule> rules = new ArrayList<RouteAttributeEvalRule>();
 		ParameterContext paramContext = null;
+		private final RouteDataObjectAttribute attribute;
 		
-		public RouteAttributeContext(){
+		public RouteAttributeContext(RouteDataObjectAttribute attribute){
+			this.attribute = attribute;
 		}
-		public RouteAttributeContext(RouteAttributeContext original, Map<String, String> params){
+		public RouteAttributeContext(RouteAttributeContext original, Map<String, String> params,
+				RouteDataObjectAttribute attribute){
+			this.attribute = attribute;
 			if (params != null) {
 				paramContext = new ParameterContext();
 				paramContext.vars = params;
@@ -1014,8 +898,26 @@ public class GeneralRouter implements VehicleRouter {
 		public RouteAttributeEvalRule registerNewRule(String selectValue, String selectType) {
 			RouteAttributeEvalRule ev = new RouteAttributeEvalRule();
 			ev.registerSelectValue(selectValue, selectType);
+			if (attribute != null && attribute.isTurnCost()) {
+				validateTurnCostValue(selectValue, ev.selectValue);
+			}
 			rules.add(ev);	
 			return ev;
+		}
+
+		private void validateTurnCostValue(String raw, Object parsed) {
+			if (parsed instanceof Number) {
+				float value = ((Number) parsed).floatValue();
+				if (Float.isNaN(value) || value < 0) {
+					throw new IllegalArgumentException("Invalid turn cost value for " + attribute.nm
+							+ ": " + raw);
+				}
+				return;
+			}
+			if (raw != null && (raw.startsWith(":") || raw.startsWith("$"))) {
+				return;
+			}
+			throw new IllegalArgumentException("Invalid turn cost value for " + attribute.nm + ": " + raw);
 		}
 		
 		public RouteAttributeEvalRule getLastRule() {

@@ -39,7 +39,7 @@ public class BinaryRoutePlanner {
 	public static boolean DEBUG_PRECISE_DIST_MEASUREMENT = false;
 	public static boolean DEBUG_BREAK_EACH_SEGMENT = false;
 
-	private JunctionConflictModel junctionConflictModel;
+	private TurnCostModel turnCostModel;
 
 
 	public static double squareRootDist(int x1, int y1, int x2, int y2) {
@@ -856,18 +856,12 @@ public class BinaryRoutePlanner {
 		currentSegment.distanceToEnd = distanceToEnd; 
 		
 		final RouteSegment connectedNextSegment = ctx.loadRouteSegment(x, y, ctx.config.memoryLimitation - ctx.memoryOverhead, reverseWaySearch);
-		if (!doNotAddIntersections) {
-			VehicleRouter router = ctx.getRouter();
-			if (router instanceof GeneralRouter
-					&& ((GeneralRouter) router).getJunctionConflictConfiguration().isEnabled()) {
-				JunctionConflictModel conflictModel = getJunctionConflictModel(ctx);
-				JunctionConflictModel.NodeContext nodeContext = conflictModel.buildNodeContext(ctx, currentSegment,
-						connectedNextSegment, x, y, reverseWaySearch);
-				if (nodeContext.isConflictNode()) {
-					return processConflictIntersection(ctx, graphSegments, visitedSegments, currentSegment,
-							connectedNextSegment, reverseWaySearch, conflictModel, nodeContext, x, y);
-				}
-			}
+		TurnCostModel.NodeContext turnNodeContext = null;
+		VehicleRouter turnRouter = ctx.getRouter();
+		if (turnRouter instanceof GeneralRouter && ((GeneralRouter) turnRouter).hasTurnCosts()
+				&& connectedNextSegment != null) {
+			turnNodeContext = getTurnCostModel((GeneralRouter) turnRouter)
+					.buildNodeContext(currentSegment, connectedNextSegment, x, y);
 		}
 		RouteSegment roadIter = connectedNextSegment;
 		boolean directionAllowed = true;
@@ -881,7 +875,7 @@ public class BinaryRoutePlanner {
 				} else {
 					if (nextCurrentSegment.isSegmentAttachedToStart()) {
 						directionAllowed = processOneRoadIntersection(ctx, reverseWaySearch, null, 
-								visitedSegments, currentSegment, nextCurrentSegment);
+								visitedSegments, currentSegment, nextCurrentSegment, null);
 						if (!directionAllowed) {
 							nextCurrentSegment = null;
 						}
@@ -929,9 +923,11 @@ public class BinaryRoutePlanner {
 				// skip itself
 			} else if (!doNotAddIntersections) {
 				RouteSegment nextPos = next.initRouteSegment(true);
-				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment, nextPos);
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+						currentSegment, nextPos, turnNodeContext);
 				RouteSegment nextNeg = next.initRouteSegment(false);
-				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment, nextNeg);
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+						currentSegment, nextNeg, turnNodeContext);
 			}
 			// iterate to next road
 			if (nextIterator == null) {
@@ -963,103 +959,16 @@ public class BinaryRoutePlanner {
 		return nextCurrentSegment;
 	}
 
-	private JunctionConflictModel getJunctionConflictModel(RoutingContext ctx) {
-		if (junctionConflictModel == null) {
-			VehicleRouter router = ctx.getRouter();
-			if (router instanceof GeneralRouter) {
-				junctionConflictModel = new JunctionConflictModel(
-						((GeneralRouter) router).getJunctionConflictConfiguration());
-			} else {
-				junctionConflictModel = new JunctionConflictModel(JunctionConflictConfiguration.disabled());
-			}
+	private TurnCostModel getTurnCostModel(GeneralRouter router) {
+		if (turnCostModel == null) {
+			turnCostModel = new TurnCostModel(router);
 		}
-		return junctionConflictModel;
-	}
-
-	private boolean isRootSegmentAtNode(RoutingContext ctx, RouteSegment currentSegment,
-			boolean reverseWaySearch, int x, int y) {
-		if (currentSegment.parentRoute != RouteSegment.NULL) {
-			return false;
-		}
-		if (reverseWaySearch) {
-			return ctx.targetX == x && ctx.targetY == y;
-		}
-		return ctx.startX == x && ctx.startY == y;
-	}
-
-	private RouteSegment processConflictIntersection(RoutingContext ctx,
-			PriorityQueue<RouteSegmentCost> graphSegments, TLongObjectMap<RouteSegment> visitedSegments,
-			RouteSegment currentSegment, RouteSegment connectedNextSegment, boolean reverseWaySearch,
-			JunctionConflictModel conflictModel, JunctionConflictModel.NodeContext nodeContext, int x, int y) {
-		boolean rootAtNode = isRootSegmentAtNode(ctx, currentSegment, reverseWaySearch, x, y);
-		Iterator<RouteSegment> nextIterator = null;
-		boolean thereAreRestrictions = proccessRestrictions(ctx, currentSegment, connectedNextSegment, reverseWaySearch);
-		if (thereAreRestrictions) {
-			nextIterator = ctx.segmentsToVisitPrescripted.iterator();
-			if (TRACE_ROUTING) {
-				println("  " + currentSegment.segEnd + ">> There are restrictions ");
-			}
-		}
-		RouteSegment next = connectedNextSegment;
-		boolean hasNext = nextIterator != null ? nextIterator.hasNext() : next != null;
-		while (hasNext) {
-			if (nextIterator != null) {
-				next = nextIterator.next();
-			}
-			processConflictOutgoing(ctx, graphSegments, visitedSegments, currentSegment, next, reverseWaySearch,
-					conflictModel, nodeContext, rootAtNode, true);
-			processConflictOutgoing(ctx, graphSegments, visitedSegments, currentSegment, next, reverseWaySearch,
-					conflictModel, nodeContext, rootAtNode, false);
-			if (nextIterator == null) {
-				next = next.getNext();
-				hasNext = next != null;
-			} else {
-				hasNext = nextIterator.hasNext();
-			}
-		}
-		return null;
-	}
-
-	private void processConflictOutgoing(RoutingContext ctx, PriorityQueue<RouteSegmentCost> graphSegments,
-			TLongObjectMap<RouteSegment> visitedSegments, RouteSegment currentSegment, RouteSegment next,
-			boolean reverseWaySearch, JunctionConflictModel conflictModel,
-			JunctionConflictModel.NodeContext nodeContext, boolean rootAtNode, boolean positiveDirection) {
-		if (next == null) {
-			return;
-		}
-		RouteSegment outgoing = next.initRouteSegment(positiveDirection);
-		if (outgoing == null) {
-			return;
-		}
-		float movementCost = 0;
-		if (!rootAtNode) {
-			RouteSegment incomingForCost;
-			RouteSegment outgoingForCost;
-			if (reverseWaySearch) {
-				incomingForCost = outgoing;
-				outgoingForCost = currentSegment;
-			} else {
-				incomingForCost = currentSegment;
-				outgoingForCost = outgoing;
-			}
-			JunctionConflictModel.MovementCost cost = conflictModel.calculateMovementCost(nodeContext,
-					incomingForCost, outgoingForCost, reverseWaySearch);
-			if (Double.isInfinite(cost.getTotalSeconds())) {
-				return;
-			}
-			movementCost = (float) cost.getTotalSeconds();
-		}
-		processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment,
-				outgoing, movementCost);
+		return turnCostModel;
 	}
 
 	private boolean processOneRoadIntersection(RoutingContext ctx, boolean reverseWaySearch, PriorityQueue<RouteSegmentCost> graphSegments,
-			TLongObjectMap<RouteSegment> visitedSegments, RouteSegment segment, RouteSegment next) {
-		return processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, segment, next, 0);
-	}
-
-	private boolean processOneRoadIntersection(RoutingContext ctx, boolean reverseWaySearch, PriorityQueue<RouteSegmentCost> graphSegments,
-			TLongObjectMap<RouteSegment> visitedSegments, RouteSegment segment, RouteSegment next, float conflictCost) {
+			TLongObjectMap<RouteSegment> visitedSegments, RouteSegment segment, RouteSegment next,
+			TurnCostModel.NodeContext turnNodeContext) {
 		if (next != null) {
 			if (!checkMovementAllowed(ctx, reverseWaySearch, next)) {
 				return false;
@@ -1067,11 +976,21 @@ public class BinaryRoutePlanner {
 			float obstaclesTime = 0;
 			if (next.road.getId() != segment.road.getId()) {
 				obstaclesTime = (float) ctx.getRouter().calculateTurnTime(next, segment);
+				VehicleRouter router = ctx.getRouter();
+				if (router instanceof GeneralRouter) {
+					double turnCost = getTurnCostModel((GeneralRouter) router)
+							.calculateTurnCost(segment, next, reverseWaySearch,
+									ctx.leftSideNavigation, turnNodeContext);
+					if (Double.isInfinite(turnCost)) {
+						return false;
+					}
+					obstaclesTime += (float) turnCost;
+				}
 			}
 			if (obstaclesTime < 0) {
 				return false;
 			}
-			float distFromStart = obstaclesTime + segment.distanceFromStart + conflictCost;
+			float distFromStart = obstaclesTime + segment.distanceFromStart;
 			if (TEST_SPECIFIC && next.road.getId() >> 6 == TEST_ID) {
 				printRoad(" !? distFromStart=" + distFromStart + " from " + segment.getRoad().getId() +
 						" distToEnd=" + segment.distanceFromStart +

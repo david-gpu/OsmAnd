@@ -28,7 +28,7 @@ import kotlin.math.abs
  */
 class BinaryRoutePlanner {
 
-	private var junctionConflictModel: JunctionConflictModel? = null
+	private var turnCostModel: TurnCostModel? = null
 
 	private class SegmentsComparator : Comparator<RouteSegmentCost> {
 		override fun compare(o1: RouteSegmentCost, o2: RouteSegmentCost): Int {
@@ -764,20 +764,13 @@ class BinaryRoutePlanner {
 		currentSegment.distanceToEnd = distanceToEnd
 
 		val connectedNextSegment = ctx.loadRouteSegment(x, y, ctx.config.memoryLimitation - ctx.memoryOverhead, reverseWaySearch)
-		if (!doNotAddIntersections) {
-			val router = ctx.getRouter()
-			if (router is GeneralRouter && router.getJunctionConflictConfiguration().isEnabled()) {
-				val conflictModel = getJunctionConflictModel(ctx)
-				val nodeContext = conflictModel.buildNodeContext(
-					ctx, currentSegment, connectedNextSegment, x, y, reverseWaySearch
-				)
-				if (nodeContext.isConflictNode()) {
-					return processConflictIntersection(
-						ctx, graphSegments, visitedSegments, currentSegment, connectedNextSegment,
-						reverseWaySearch, conflictModel, nodeContext, x, y
-					)
-				}
-			}
+		val turnRouter = ctx.getRouter()
+		val turnNodeContext = if (turnRouter is GeneralRouter && turnRouter.hasTurnCosts() &&
+			connectedNextSegment != null
+		) {
+			getTurnCostModel(turnRouter).buildNodeContext(currentSegment, connectedNextSegment, x, y)
+		} else {
+			null
 		}
 		var roadIter = connectedNextSegment
 		var directionAllowed = true
@@ -792,7 +785,7 @@ class BinaryRoutePlanner {
 					if (nextCurrentSegment.isSegmentAttachedToStart()) {
 						directionAllowed = processOneRoadIntersection(
 							ctx, reverseWaySearch, null,
-							visitedSegments, currentSegment, nextCurrentSegment
+							visitedSegments, currentSegment, nextCurrentSegment, null
 						)
 						if (!directionAllowed) {
 							nextCurrentSegment = null
@@ -842,9 +835,11 @@ class BinaryRoutePlanner {
 				// skip itself
 			} else if (!doNotAddIntersections) {
 				val nextPos = next.initRouteSegment(true)
-				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment, nextPos)
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+					currentSegment, nextPos, turnNodeContext)
 				val nextNeg = next.initRouteSegment(false)
-				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment, nextNeg)
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+					currentSegment, nextNeg, turnNodeContext)
 			}
 			// iterate to next road
 			if (nextIterator == null) {
@@ -875,111 +870,19 @@ class BinaryRoutePlanner {
 		return nextCurrentSegment
 	}
 
-	private fun getJunctionConflictModel(ctx: RoutingContext): JunctionConflictModel {
-		var model = junctionConflictModel
+	private fun getTurnCostModel(router: GeneralRouter): TurnCostModel {
+		var model = turnCostModel
 		if (model == null) {
-			val router = ctx.getRouter()
-			val configuration = if (router is GeneralRouter) {
-				router.getJunctionConflictConfiguration()
-			} else {
-				JunctionConflictConfiguration.disabled()
-			}
-			model = JunctionConflictModel(configuration)
-			junctionConflictModel = model
+			model = TurnCostModel(router)
+			turnCostModel = model
 		}
 		return model
-	}
-
-	private fun isRootSegmentAtNode(
-		ctx: RoutingContext, currentSegment: RouteSegment, reverseWaySearch: Boolean, x: Int, y: Int
-	): Boolean {
-		if (currentSegment.parentRoute !== RouteSegment.NULL) {
-			return false
-		}
-		return if (reverseWaySearch) {
-			ctx.targetX == x && ctx.targetY == y
-		} else {
-			ctx.startX == x && ctx.startY == y
-		}
-	}
-
-	private fun processConflictIntersection(
-		ctx: RoutingContext, graphSegments: KPriorityQueue<RouteSegmentCost>,
-		visitedSegments: KTLongObjectMap<RouteSegment>, currentSegment: RouteSegment,
-		connectedNextSegment: RouteSegment?, reverseWaySearch: Boolean,
-		conflictModel: JunctionConflictModel, nodeContext: JunctionConflictModel.NodeContext, x: Int, y: Int
-	): RouteSegment? {
-		val rootAtNode = isRootSegmentAtNode(ctx, currentSegment, reverseWaySearch, x, y)
-		var nextIterator: MutableIterator<RouteSegment>? = null
-		val thereAreRestrictions = proccessRestrictions(ctx, currentSegment, connectedNextSegment, reverseWaySearch)
-		if (thereAreRestrictions) {
-			nextIterator = ctx.segmentsToVisitPrescripted.iterator()
-			if (TRACE_ROUTING) {
-				println("  " + currentSegment.segEnd + ">> There are restrictions ")
-			}
-		}
-		var next: RouteSegment? = connectedNextSegment
-		var hasNext = if (nextIterator != null) nextIterator.hasNext() else next != null
-		while (hasNext) {
-			if (nextIterator != null) {
-				next = nextIterator.next()
-			}
-			processConflictOutgoing(
-				ctx, graphSegments, visitedSegments, currentSegment, next, reverseWaySearch,
-				conflictModel, nodeContext, rootAtNode, true
-			)
-			processConflictOutgoing(
-				ctx, graphSegments, visitedSegments, currentSegment, next, reverseWaySearch,
-				conflictModel, nodeContext, rootAtNode, false
-			)
-			if (nextIterator == null) {
-				next = next?.next
-				hasNext = next != null
-			} else {
-				hasNext = nextIterator.hasNext()
-			}
-		}
-		return null
-	}
-
-	private fun processConflictOutgoing(
-		ctx: RoutingContext, graphSegments: KPriorityQueue<RouteSegmentCost>,
-		visitedSegments: KTLongObjectMap<RouteSegment>, currentSegment: RouteSegment, next: RouteSegment?,
-		reverseWaySearch: Boolean, conflictModel: JunctionConflictModel,
-		nodeContext: JunctionConflictModel.NodeContext, rootAtNode: Boolean, positiveDirection: Boolean
-	) {
-		if (next == null) {
-			return
-		}
-		val outgoing = next.initRouteSegment(positiveDirection) ?: return
-		var movementCost = 0f
-		if (!rootAtNode) {
-			val incomingForCost: RouteSegment
-			val outgoingForCost: RouteSegment
-			if (reverseWaySearch) {
-				incomingForCost = outgoing
-				outgoingForCost = currentSegment
-			} else {
-				incomingForCost = currentSegment
-				outgoingForCost = outgoing
-			}
-			val cost = conflictModel.calculateMovementCost(
-				nodeContext, incomingForCost, outgoingForCost, reverseWaySearch
-			)
-			if (cost.totalSeconds.isInfinite()) {
-				return
-			}
-			movementCost = cost.totalSeconds.toFloat()
-		}
-		processOneRoadIntersection(
-			ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment, outgoing, movementCost
-		)
 	}
 
 	private fun processOneRoadIntersection(
 		ctx: RoutingContext, reverseWaySearch: Boolean, graphSegments: KPriorityQueue<RouteSegmentCost>?,
 		visitedSegments: KTLongObjectMap<RouteSegment>, segment: RouteSegment, next: RouteSegment?,
-		conflictCost: Float = 0f
+		turnNodeContext: TurnCostModel.NodeContext?
 	): Boolean {
 		if (next != null) {
 			if (!checkMovementAllowed(ctx, reverseWaySearch, next)) {
@@ -988,11 +891,21 @@ class BinaryRoutePlanner {
 			var obstaclesTime = 0f
 			if (next.getRoad().getId() != segment.getRoad().getId()) {
 				obstaclesTime = ctx.getRouter().calculateTurnTime(next, segment).toFloat()
+				val router = ctx.getRouter()
+				if (router is GeneralRouter) {
+					val turnCost = getTurnCostModel(router).calculateTurnCost(
+						segment, next, reverseWaySearch, ctx.leftSideNavigation, turnNodeContext
+					)
+					if (turnCost.isInfinite()) {
+						return false
+					}
+					obstaclesTime += turnCost.toFloat()
+				}
 			}
 			if (obstaclesTime < 0) {
 				return false
 			}
-			val distFromStart = obstaclesTime + segment.distanceFromStart + conflictCost
+			val distFromStart = obstaclesTime + segment.distanceFromStart
 			if (TEST_SPECIFIC && next.getRoad().getId() shr 6 == TEST_ID.toLong()) {
 				printRoad(
 					" !? distFromStart=" + distFromStart + " from " + segment.getRoad().getId() +

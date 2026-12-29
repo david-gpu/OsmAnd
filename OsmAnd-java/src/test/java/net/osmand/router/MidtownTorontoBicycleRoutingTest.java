@@ -80,7 +80,6 @@ public class MidtownTorontoBicycleRoutingTest {
 					new BinaryMapIndexReader(raf, mapFile)
 			};
 			Map<String, String> params = new HashMap<>();
-			params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
 			params.put(GeneralRouter.USE_HEIGHT_OBSTACLES, "true");
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
 			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();

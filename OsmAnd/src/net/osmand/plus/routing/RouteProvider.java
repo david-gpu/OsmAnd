@@ -6,7 +6,6 @@ import android.util.Base64;
 
 import androidx.annotation.NonNull;
 
-import net.osmand.IndexConstants;
 import net.osmand.Location;
 import net.osmand.LocationsHolder;
 import net.osmand.PlatformUtil;
@@ -425,19 +424,6 @@ public class RouteProvider {
 			paramsR.put(GeneralRouter.MAX_SPEED, String.valueOf(maxSpeed));
 		}
 		OsmandApplication app = settings.getContext();
-		File junctionConflictOverridesFile = app.getAppPath(
-				IndexConstants.ROUTING_PROFILES_DIR + "junction_conflict.properties");
-		try {
-			paramsR.putAll(JunctionConflictOverrides.load(junctionConflictOverridesFile));
-		} catch (IOException e) {
-			log.error("Failed to load junction conflict overrides from "
-					+ junctionConflictOverridesFile.getAbsolutePath(), e);
-			throw e;
-		} catch (IllegalArgumentException e) {
-			log.error("Invalid junction conflict overrides in "
-					+ junctionConflictOverridesFile.getAbsolutePath(), e);
-			throw e;
-		}
 		DirectionPointsHelper helper = app.getAvoidSpecificRoads().getPointsHelper();
 		builder.setDirectionPoints(helper.getDirectionPoints(params.mode));
 

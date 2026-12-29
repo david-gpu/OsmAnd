@@ -11,7 +11,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.junit.Test;
@@ -48,21 +47,14 @@ public class SentinelTrailCrossingRoutingTest {
 	private static final Set<Long> LOOP_WAYS = new HashSet<>(
 			Arrays.asList(SENTINEL_NORTHBOUND, 33073980L, MURRAY_ROSS_WESTBOUND, 33073983L));
 
-	private List<Long> routeWays(boolean conflictEnabled) throws Exception {
+	private List<Long> routeWays() throws Exception {
 		RandomAccessFile raf = new RandomAccessFile(MAP, "r");
 		try {
 			BinaryMapIndexReader[] maps = new BinaryMapIndexReader[] {
 					new BinaryMapIndexReader(raf, new File(MAP))
 			};
-			Map<String, String> params = new HashMap<>();
-			if (conflictEnabled) {
-				params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
-			} else {
-				params.put(GeneralRouter.LANE_CONFLICT_TIME, "0");
-				params.put(GeneralRouter.LANE_MERGE_TIME, "0");
-			}
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle",
-					MEMORY_LIMITS, params);
+					MEMORY_LIMITS, new HashMap<>());
 			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
 			fe.CALCULATE_MISSING_MAPS = false;
 			RoutingContext ctx = fe.buildRoutingContext(config, null, maps,
@@ -82,30 +74,14 @@ public class SentinelTrailCrossingRoutingTest {
 		}
 	}
 
-	private void assertDirectTrailToSouthboundSentinel(List<Long> ways) {
+	@Test
+	public void testTrailToSouthboundSentinelUsesDirectCrossing() throws Exception {
+		List<Long> ways = routeWays();
 		assertTrue("Route should use the trail crossing: " + ways, ways.contains(TRAIL_CROSSING));
 		assertTrue("Route should enter southbound Sentinel Road: " + ways, ways.contains(SENTINEL_SOUTHBOUND));
 		for (Long loopWay : LOOP_WAYS) {
 			assertFalse("Route must not detour through the intersection loop (way " + loopWay + "): " + ways,
 					ways.contains(loopWay));
 		}
-	}
-
-	@Test
-	public void testTrailToSouthboundSentinelWithoutConflictCost() throws Exception {
-		assertDirectTrailToSouthboundSentinel(routeWays(false));
-	}
-
-	@Test
-	public void testTrailToSouthboundSentinelWithConflictCostAvoidsForbiddenTurn() throws Exception {
-		List<Long> ways = routeWays(true);
-		assertFalse("Route should avoid the protected trail crossing with conflict cost enabled: " + ways,
-				ways.contains(TRAIL_CROSSING));
-		assertTrue("Route should detour through the intersection loop: " + ways,
-				ways.contains(SENTINEL_SOUTHBOUND) && !Collections.disjoint(ways, LOOP_WAYS));
-		assertFalse("Route must not turn directly from the protected trail crossing into southbound Sentinel Road: "
-				+ ways,
-				ways.contains(TRAIL_CROSSING) && ways.contains(SENTINEL_SOUTHBOUND)
-						&& Collections.disjoint(ways, LOOP_WAYS));
 	}
 }

@@ -21,28 +21,16 @@ public class TrafficStressAvoidanceRoutingTest {
 	private static final long WEST_ROAD = 203L;
 	private static final long SMALL_SOUTH_ROAD = 204L;
 
-	private RouteTestSupport.RouteResult route(boolean lowStress) throws Exception {
-		Map<String, String> params = new HashMap<>();
-		if (lowStress) {
-			params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
-		}
-		return RouteTestSupport.route(MAP, "bicycle", START, END, params);
+	private RouteTestSupport.RouteResult route() throws Exception {
+		return RouteTestSupport.route(MAP, "bicycle", START, END, new HashMap<>());
 	}
 
-	private void assertDirectRoute(RouteTestSupport.RouteResult route) {
+	@Test
+	public void testDirectRouteWinsWithTurnCosts() throws Exception {
+		RouteTestSupport.RouteResult route = route();
 		assertIncludesWay(route, BIG_CROSS_ROAD);
 		assertExcludesWay(route, SMALL_SOUTH_ROAD);
 		assertIncludesWay(route, EAST_ROAD);
 		assertIncludesWay(route, WEST_ROAD);
-	}
-
-	@Test
-	public void testDirectRouteWinsWithoutConflictCost() throws Exception {
-		assertDirectRoute(route(false));
-	}
-
-	@Test
-	public void testLowStressUsesDirectRoute() throws Exception {
-		assertDirectRoute(route(true));
 	}
 }

@@ -11,9 +11,7 @@ public class JunctionConflictRoutingTest {
 	private static final String MAP = "src/test/resources/routing/junction_conflict_test.obf";
 
 	private static Map<String, String> conflictParams() {
-		return RouteTestSupport.params(
-				GeneralRouter.LANE_CONFLICT_TIME, "30",
-				GeneralRouter.LANE_MERGE_TIME, "20");
+		return RouteTestSupport.params();
 	}
 
 	private static void assertCrossing101Route(RouteTestSupport.RouteResult route) {

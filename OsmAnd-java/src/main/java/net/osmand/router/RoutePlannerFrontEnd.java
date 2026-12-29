@@ -257,10 +257,10 @@ public class RoutePlannerFrontEnd {
 		return this.hhRoutingConfig != null;
 	}
 
-	private boolean isJunctionConflictCostEnabled(RoutingContext ctx) {
+	private boolean hasTurnCosts(RoutingContext ctx) {
 		VehicleRouter router = ctx.getRouter();
 		if (router instanceof GeneralRouter) {
-			return ((GeneralRouter) router).getJunctionConflictConfiguration().isEnabled();
+			return ((GeneralRouter) router).hasTurnCosts();
 		}
 		return false;
 	}
@@ -369,7 +369,7 @@ public class RoutePlannerFrontEnd {
  
 	private boolean needRequestPrivateAccessRouting(RoutingContext ctx, List<LatLon> points) throws IOException {
 		boolean res = false;
-		if (ctx.nativeLib != null && !isJunctionConflictCostEnabled(ctx)) {
+		if (ctx.nativeLib != null && !hasTurnCosts(ctx)) {
 			int size = points.size();
 			int[] y31Coordinates = new int[size];
 			int[] x31Coordinates = new int[size];
@@ -435,15 +435,15 @@ public class RoutePlannerFrontEnd {
 				}
 			}
 		}
-		boolean junctionConflictCostEnabled = isJunctionConflictCostEnabled(ctx);
-		if (junctionConflictCostEnabled) {
+		boolean turnCostsEnabled = hasTurnCosts(ctx);
+		if (turnCostsEnabled) {
 			ctx.nativeLib = null;
 		}
 		if (needRequestPrivateAccessRouting(ctx, targets)) {
 			ctx.calculationProgress.requestPrivateAccessRouting = true;
 		}
 		if (hhRoutingConfig != null && ctx.calculationMode != RouteCalculationMode.BASE
-				&& !junctionConflictCostEnabled) {
+				&& !turnCostsEnabled) {
 			calculateRegionsWithAllRoutePoints(ctx, osmandRegions, start, targets);
 			if (ctx.nativeLib == null || hhRoutingType == HHRoutingType.JAVA) {
 				HHNetworkRouteRes r = runHHRoute(ctx, start, targets);
@@ -477,7 +477,7 @@ public class RoutePlannerFrontEnd {
 				&& maxDistance > RoutingConfiguration.DEVIATION_RADIUS * 6) {
 			ctx.calculationProgress.totalIterations++;
 			RoutingContext nctx = buildRoutingContext(ctx.config,
-					junctionConflictCostEnabled ? null : ctx.nativeLib, ctx.getMaps(), RouteCalculationMode.BASE);
+					turnCostsEnabled ? null : ctx.nativeLib, ctx.getMaps(), RouteCalculationMode.BASE);
 			nctx.calculationProgress = ctx.calculationProgress;
 			RouteCalcResult baseRes = searchRoute(nctx, start, end, intermediates);
 			if (baseRes == null || !baseRes.isCorrect()) {
@@ -487,7 +487,7 @@ public class RoutePlannerFrontEnd {
 			ctx.calculationProgressFirstPhase = RouteCalculationProgress.capture(ctx.calculationProgress);
 		}
 		RouteCalcResult res ;
-		if (intermediatesEmpty && ctx.nativeLib != null && !junctionConflictCostEnabled) {
+		if (intermediatesEmpty && ctx.nativeLib != null && !turnCostsEnabled) {
 			setStartEndToCtx(ctx, start, end, intermediates);
 			RouteSegmentPoint recalculationEnd = getRecalculationEnd(ctx);
 			if (recalculationEnd != null) {
@@ -739,7 +739,7 @@ public class RoutePlannerFrontEnd {
 		} else {
 			ctx.precalculatedRouteDirection = null;
 		}
-		if (ctx.nativeLib != null && !isJunctionConflictCostEnabled(ctx)) {
+		if (ctx.nativeLib != null && !hasTurnCosts(ctx)) {
 			ctx.startX = start.preciseX;
 			ctx.startY = start.preciseY;
 			ctx.startRoadId = start.road.id;

@@ -45,7 +45,6 @@ public class BayviewEmpressBicycleRoutingTest {
 					new BinaryMapIndexReader(raf, mapFile)
 			};
 			Map<String, String> params = new HashMap<>();
-			params.put(GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE, "true");
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
 			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
 			fe.CALCULATE_MISSING_MAPS = false;

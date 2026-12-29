@@ -767,7 +767,6 @@ public class RouteOptionsBottomSheet extends MenuBottomSheetDialogFragment imple
 
 		BICYCLE(MuteSoundRoutingParameter.KEY,
 				DRIVING_STYLE,
-				GeneralRouter.LOW_TRAFFIC_STRESS_TOLERANCE,
 				GeneralRouter.USE_HEIGHT_OBSTACLES,
 				DividerItem.KEY,
 				GeneralRouter.ALLOW_MOTORWAYS,
