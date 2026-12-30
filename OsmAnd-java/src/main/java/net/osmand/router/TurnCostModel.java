@@ -72,9 +72,6 @@ public class TurnCostModel {
 		}
 		RouteDataObject incomingRoad = incomingSegment.getRoad();
 		RouteDataObject outgoingRoad = outgoingSegment.getRoad();
-		if (incomingRoad.getId() == outgoingRoad.getId()) {
-			return 0;
-		}
 		int incomingNodePoint = reverseWaySearch
 				? incomingSegment.getSegmentStart()
 				: incomingSegment.getSegmentEnd();
@@ -95,7 +92,7 @@ public class TurnCostModel {
 		double aheadDirection = MapUtils.alignAngleDifference(incomingBearing + Math.PI);
 		double deflection = MapUtils.alignAngleDifference(outgoingBearing - aheadDirection);
 		MovementType movementType = classifyMovement(deflection);
-		if (movementType == MovementType.STRAIGHT && isSameRoadContinuation(incomingRoad, outgoingRoad)) {
+		if (movementType == MovementType.STRAIGHT && (nodeContext == null || !nodeContext.isConflictNode())) {
 			return 0;
 		}
 		boolean incomingPositive = reverseWaySearch
@@ -143,18 +140,6 @@ public class TurnCostModel {
 			return MovementType.UTURN;
 		}
 		return deflection < 0 ? MovementType.LEFT : MovementType.RIGHT;
-	}
-
-	private static boolean isSameRoadContinuation(RouteDataObject incomingRoad,
-			RouteDataObject outgoingRoad) {
-		String incomingName = incomingRoad.getValue("name");
-		String outgoingName = outgoingRoad.getValue("name");
-		if (incomingName != null && !incomingName.isEmpty() && incomingName.equals(outgoingName)) {
-			return true;
-		}
-		String incomingRef = incomingRoad.getValue("ref");
-		String outgoingRef = outgoingRoad.getValue("ref");
-		return incomingRef != null && !incomingRef.isEmpty() && incomingRef.equals(outgoingRef);
 	}
 
 	private static Sector classifySector(double deflection) {
@@ -330,6 +315,10 @@ public class TurnCostModel {
 
 	public static class NodeContext {
 		private final List<Leg> legs = new ArrayList<>();
+
+		public boolean isConflictNode() {
+			return legs.size() > 2;
+		}
 	}
 
 	private static class Leg {

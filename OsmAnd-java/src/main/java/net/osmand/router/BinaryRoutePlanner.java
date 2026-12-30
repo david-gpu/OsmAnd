@@ -863,6 +863,10 @@ public class BinaryRoutePlanner {
 			turnNodeContext = getTurnCostModel((GeneralRouter) turnRouter)
 					.buildNodeContext(currentSegment, connectedNextSegment, x, y);
 		}
+		if (turnNodeContext != null && turnNodeContext.isConflictNode() && !doNotAddIntersections) {
+			return processConflictIntersection(ctx, graphSegments, visitedSegments, currentSegment,
+					connectedNextSegment, reverseWaySearch, turnNodeContext);
+		}
 		RouteSegment roadIter = connectedNextSegment;
 		boolean directionAllowed = true;
 		boolean singleRoad = true;
@@ -959,6 +963,46 @@ public class BinaryRoutePlanner {
 		return nextCurrentSegment;
 	}
 
+	private RouteSegment processConflictIntersection(RoutingContext ctx, PriorityQueue<RouteSegmentCost> graphSegments,
+			TLongObjectMap<RouteSegment> visitedSegments, RouteSegment currentSegment,
+			RouteSegment connectedNextSegment, boolean reverseWaySearch,
+			TurnCostModel.NodeContext turnNodeContext) {
+		Iterator<RouteSegment> nextIterator = null;
+		boolean thereAreRestrictions = proccessRestrictions(ctx, currentSegment, connectedNextSegment, reverseWaySearch);
+		if (thereAreRestrictions) {
+			nextIterator = ctx.segmentsToVisitPrescripted.iterator();
+			if (TRACE_ROUTING) {
+				println("  " + currentSegment.segEnd + ">> There are restrictions ");
+			}
+		}
+		RouteSegment next = connectedNextSegment;
+		boolean hasNext = nextIterator != null ? nextIterator.hasNext() : next != null;
+		while (hasNext) {
+			if (nextIterator != null) {
+				next = nextIterator.next();
+			}
+			if (next.road.getId() == currentSegment.road.getId()) {
+				RouteSegment nextSameRoad = next.initRouteSegment(currentSegment.isPositive());
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+						currentSegment, nextSameRoad, turnNodeContext);
+			} else {
+				RouteSegment nextPos = next.initRouteSegment(true);
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+						currentSegment, nextPos, turnNodeContext);
+				RouteSegment nextNeg = next.initRouteSegment(false);
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+						currentSegment, nextNeg, turnNodeContext);
+			}
+			if (nextIterator == null) {
+				next = next.next;
+				hasNext = next != null;
+			} else {
+				hasNext = nextIterator.hasNext();
+			}
+		}
+		return null;
+	}
+
 	private TurnCostModel getTurnCostModel(GeneralRouter router) {
 		if (turnCostModel == null) {
 			turnCostModel = new TurnCostModel(router);
@@ -974,10 +1018,10 @@ public class BinaryRoutePlanner {
 				return false;
 			}
 			float obstaclesTime = 0;
-			if (next.road.getId() != segment.road.getId()) {
+			if (next.road.getId() != segment.road.getId() || turnNodeContext != null) {
 				obstaclesTime = (float) ctx.getRouter().calculateTurnTime(next, segment);
 				VehicleRouter router = ctx.getRouter();
-				if (router instanceof GeneralRouter) {
+				if (router instanceof GeneralRouter && ((GeneralRouter) router).hasTurnCosts()) {
 					double turnCost = getTurnCostModel((GeneralRouter) router)
 							.calculateTurnCost(segment, next, reverseWaySearch,
 									ctx.leftSideNavigation, turnNodeContext);

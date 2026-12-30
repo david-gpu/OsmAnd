@@ -26,12 +26,12 @@ public class IntersectionBypassRoutingTest {
 	}
 
 	@Test
-	public void testStaysOnMainStreet() throws Exception {
+	public void testUsesSignalizedSidewalkBypass() throws Exception {
 		RouteTestSupport.RouteResult route = route();
 		assertIncludesWay(route, MAIN_STREET);
 		assertExcludesWay(route, CROSS_STREET);
-		assertExcludesWay(route, WEST_SIDEWALK);
-		assertExcludesWay(route, PEDESTRIAN_CROSSING);
-		assertExcludesWay(route, EAST_SIDEWALK);
+		assertIncludesWay(route, WEST_SIDEWALK);
+		assertIncludesWay(route, PEDESTRIAN_CROSSING);
+		assertIncludesWay(route, EAST_SIDEWALK);
 	}
 }

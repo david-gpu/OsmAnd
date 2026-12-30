@@ -59,9 +59,6 @@ class TurnCostModel(private val router: GeneralRouter) {
 		}
 		val incomingRoad = incomingSegment.getRoad()
 		val outgoingRoad = outgoingSegment.getRoad()
-		if (incomingRoad.getId() == outgoingRoad.getId()) {
-			return 0.0
-		}
 		val incomingNodePoint = if (reverseWaySearch) {
 			incomingSegment.getSegmentStart().toInt()
 		} else {
@@ -92,7 +89,7 @@ class TurnCostModel(private val router: GeneralRouter) {
 		val aheadDirection = KMapUtils.alignAngleDifference(incomingBearing + PI)
 		val deflection = KMapUtils.alignAngleDifference(outgoingBearing - aheadDirection)
 		val movementType = classifyMovement(deflection)
-		if (movementType == MovementType.STRAIGHT && isSameRoadContinuation(incomingRoad, outgoingRoad)) {
+		if (movementType == MovementType.STRAIGHT && (nodeContext == null || !nodeContext.isConflictNode())) {
 			return 0.0
 		}
 		val incomingPositive = if (reverseWaySearch) {
@@ -140,19 +137,6 @@ class TurnCostModel(private val router: GeneralRouter) {
 			return MovementType.UTURN
 		}
 		return if (deflection < 0) MovementType.LEFT else MovementType.RIGHT
-	}
-
-	private fun isSameRoadContinuation(
-		incomingRoad: RouteDataObject, outgoingRoad: RouteDataObject
-	): Boolean {
-		val incomingName = incomingRoad.getValue("name")
-		val outgoingName = outgoingRoad.getValue("name")
-		if (!incomingName.isNullOrEmpty() && incomingName == outgoingName) {
-			return true
-		}
-		val incomingRef = incomingRoad.getValue("ref")
-		val outgoingRef = outgoingRoad.getValue("ref")
-		return !incomingRef.isNullOrEmpty() && incomingRef == outgoingRef
 	}
 
 	private fun classifySector(deflection: Double): Sector {
@@ -318,6 +302,10 @@ class TurnCostModel(private val router: GeneralRouter) {
 
 	class NodeContext internal constructor() {
 		internal val legs = mutableListOf<Leg>()
+
+		fun isConflictNode(): Boolean {
+			return legs.size > 2
+		}
 	}
 
 	internal class Leg internal constructor(

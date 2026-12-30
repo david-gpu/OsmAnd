@@ -772,6 +772,12 @@ class BinaryRoutePlanner {
 		} else {
 			null
 		}
+		if (turnNodeContext != null && turnNodeContext.isConflictNode() && !doNotAddIntersections) {
+			return processConflictIntersection(
+				ctx, graphSegments, visitedSegments, currentSegment,
+				connectedNextSegment, reverseWaySearch, turnNodeContext
+			)
+		}
 		var roadIter = connectedNextSegment
 		var directionAllowed = true
 		var singleRoad = true
@@ -870,6 +876,48 @@ class BinaryRoutePlanner {
 		return nextCurrentSegment
 	}
 
+	private fun processConflictIntersection(
+		ctx: RoutingContext, graphSegments: KPriorityQueue<RouteSegmentCost>,
+		visitedSegments: KTLongObjectMap<RouteSegment>, currentSegment: RouteSegment,
+		connectedNextSegment: RouteSegment?, reverseWaySearch: Boolean,
+		turnNodeContext: TurnCostModel.NodeContext
+	): RouteSegment? {
+		var nextIterator: MutableIterator<RouteSegment>? = null
+		val thereAreRestrictions = proccessRestrictions(ctx, currentSegment, connectedNextSegment, reverseWaySearch)
+		if (thereAreRestrictions) {
+			nextIterator = ctx.segmentsToVisitPrescripted.iterator()
+			if (TRACE_ROUTING) {
+				println("  " + currentSegment.segEnd + ">> There are restrictions ")
+			}
+		}
+		var next = connectedNextSegment
+		var hasNext = if (nextIterator != null) nextIterator.hasNext() else next != null
+		while (hasNext) {
+			if (nextIterator != null) {
+				next = nextIterator.next()
+			}
+			if (next!!.getRoad().getId() == currentSegment.getRoad().getId()) {
+				val nextSameRoad = next.initRouteSegment(currentSegment.isPositive())
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+					currentSegment, nextSameRoad, turnNodeContext)
+			} else {
+				val nextPos = next.initRouteSegment(true)
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+					currentSegment, nextPos, turnNodeContext)
+				val nextNeg = next.initRouteSegment(false)
+				processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments,
+					currentSegment, nextNeg, turnNodeContext)
+			}
+			if (nextIterator == null) {
+				next = next.next
+				hasNext = next != null
+			} else {
+				hasNext = nextIterator.hasNext()
+			}
+		}
+		return null
+	}
+
 	private fun getTurnCostModel(router: GeneralRouter): TurnCostModel {
 		var model = turnCostModel
 		if (model == null) {
@@ -889,10 +937,10 @@ class BinaryRoutePlanner {
 				return false
 			}
 			var obstaclesTime = 0f
-			if (next.getRoad().getId() != segment.getRoad().getId()) {
+			if (next.getRoad().getId() != segment.getRoad().getId() || turnNodeContext != null) {
 				obstaclesTime = ctx.getRouter().calculateTurnTime(next, segment).toFloat()
 				val router = ctx.getRouter()
-				if (router is GeneralRouter) {
+				if (router is GeneralRouter && router.hasTurnCosts()) {
 					val turnCost = getTurnCostModel(router).calculateTurnCost(
 						segment, next, reverseWaySearch, ctx.leftSideNavigation, turnNodeContext
 					)

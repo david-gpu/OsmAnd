@@ -82,6 +82,47 @@ public class TurnCostModelTest {
 	}
 
 	@Test
+	public void testSameWayIdStraightCrossingUsesSideSector() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject sameRoad = new RouteDataObject(region);
+		sameRoad.id = nextRoadId++;
+		sameRoad.types = new int[] { addRule(region, "highway", "residential") };
+		sameRoad.pointsX = new int[] { 0, 0, 0 };
+		sameRoad.pointsY = new int[] { 100, 0, -100 };
+		RouteDataObject outerSide = road(region, "secondary", EAST, false);
+		RouteSegment incomingSeg = new RouteSegment(sameRoad, 0, 1);
+		RouteSegment outgoingSeg = new RouteSegment(sameRoad, 1, 2);
+		RouteSegment head = new RouteSegment(sameRoad, 1, 0);
+		head.next = new RouteSegment(sameRoad, 1, 2);
+		head.next.next = new RouteSegment(outerSide, 0, 1);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = model.buildNodeContext(incomingSeg, head, 0, 0);
+
+		assertTrue(ctx.isConflictNode());
+		assertEquals(Double.POSITIVE_INFINITY,
+				model.calculateTurnCost(incomingSeg, outgoingSeg, false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testSameWayIdStraightWithoutConflictIsFree() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject sameRoad = new RouteDataObject(region);
+		sameRoad.id = nextRoadId++;
+		sameRoad.types = new int[] { addRule(region, "highway", "residential") };
+		sameRoad.pointsX = new int[] { 0, 0, 0 };
+		sameRoad.pointsY = new int[] { 100, 0, -100 };
+		RouteSegment incomingSeg = new RouteSegment(sameRoad, 0, 1);
+		RouteSegment outgoingSeg = new RouteSegment(sameRoad, 1, 2);
+		RouteSegment head = new RouteSegment(sameRoad, 1, 0);
+		head.next = new RouteSegment(sameRoad, 1, 2);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = model.buildNodeContext(incomingSeg, head, 0, 0);
+
+		assertFalse(ctx.isConflictNode());
+		assertEquals(0.0, model.calculateTurnCost(incomingSeg, outgoingSeg, false, false, ctx), 0.001);
+	}
+
+	@Test
 	public void testProtectedLeftTurnIncludesOutgoingInnerSector() throws Exception {
 		RouteRegion region = new RouteRegion();
 		RouteDataObject incoming = road(region, "residential", SOUTH, true, true);
