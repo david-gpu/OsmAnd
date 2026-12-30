@@ -3,21 +3,13 @@ package net.osmand.router;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import java.io.File;
-import java.io.RandomAccessFile;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.Test;
 
-import net.osmand.binary.BinaryMapIndexReader;
-import net.osmand.binary.ObfConstants;
 import net.osmand.data.LatLon;
-import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
 
 /**
  * Willowdale Avenue crossing scenario in North York, Toronto.
@@ -37,8 +29,6 @@ import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
 public class WillowdaleChurchCrossingRoutingTest {
 
 	private static final String MAP = "src/test/resources/routing/willowdale_church_crossing_test.obf";
-	private static final RoutingMemoryLimits MEMORY_LIMITS = new RoutingMemoryLimits(64, 64);
-
 	private static final LatLon START = new LatLon(43.77399534, -79.40672564);
 	private static final LatLon END = new LatLon(43.77506849, -79.40146127);
 	// Midpoint of Church Avenue east of Willowdale (way 44521854).
@@ -61,44 +51,18 @@ public class WillowdaleChurchCrossingRoutingTest {
 	// Protected (signalized) footway crossing of Willowdale Avenue at Church Avenue.
 	private static final long CHURCH_WILLOWDALE_CROSSING = 1444303164L;
 
-	private static class RouteResult {
-		final List<Long> ways = new ArrayList<>();
+	private RouteTestSupport.RouteResult route(List<LatLon> intermediates) throws Exception {
+		return RouteTestSupport.route(MAP, "bicycle", START, END,
+				intermediates, RouteTestSupport.params());
 	}
 
-	private RouteResult route(List<LatLon> intermediates) throws Exception {
-		RandomAccessFile raf = new RandomAccessFile(MAP, "r");
-		try {
-			BinaryMapIndexReader[] maps = new BinaryMapIndexReader[] {
-					new BinaryMapIndexReader(raf, new File(MAP))
-			};
-			Map<String, String> params = new HashMap<>();
-			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle", MEMORY_LIMITS, params);
-			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
-			fe.CALCULATE_MISSING_MAPS = false;
-			RoutingContext ctx = fe.buildRoutingContext(config, null, maps,
-					RoutePlannerFrontEnd.RouteCalculationMode.NORMAL);
-			ctx.leftSideNavigation = false;
-			List<RouteSegmentResult> segments = fe.searchRoute(ctx, START, END, intermediates).detailed;
-			RouteResult result = new RouteResult();
-			for (RouteSegmentResult seg : segments) {
-				long id = ObfConstants.getOsmObjectId(seg.getObject());
-				if (result.ways.isEmpty() || result.ways.get(result.ways.size() - 1) != id) {
-					result.ways.add(id);
-				}
-			}
-			return result;
-		} finally {
-			raf.close();
-		}
-	}
-
-	private RouteResult route() throws Exception {
+	private RouteTestSupport.RouteResult route() throws Exception {
 		return route(Collections.emptyList());
 	}
 
 	@Test
 	public void testRouteUsesMcKeeAvenueIntersection() throws Exception {
-		RouteResult route = route();
+		RouteTestSupport.RouteResult route = route();
 		assertTrue("Expected the route to use McKee Avenue west and east: " + route.ways,
 				route.ways.contains(MCKEE_WEST) && route.ways.contains(MCKEE_EAST));
 		assertFalse("Expected the route not to use Church Avenue: " + route.ways,
@@ -111,7 +75,7 @@ public class WillowdaleChurchCrossingRoutingTest {
 
 	@Test
 	public void testForcedChurchRouteUsesChurchAvenueEast() throws Exception {
-		RouteResult forced = route(Arrays.asList(CHURCH_LONGMORE));
+		RouteTestSupport.RouteResult forced = route(Arrays.asList(CHURCH_LONGMORE));
 		assertFalse("Forced route should not use the protected Church/Willowdale footway crossing: " + forced.ways,
 				forced.ways.contains(CHURCH_WILLOWDALE_CROSSING));
 		assertTrue("Forced route should use Church Avenue west (way 1445381363): " + forced.ways,

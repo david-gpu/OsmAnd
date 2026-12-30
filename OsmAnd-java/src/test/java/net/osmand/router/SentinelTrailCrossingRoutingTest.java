@@ -3,22 +3,13 @@ package net.osmand.router;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import java.io.File;
-import java.io.RandomAccessFile;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import org.junit.Test;
 
-import net.osmand.binary.BinaryMapIndexReader;
-import net.osmand.binary.ObfConstants;
 import net.osmand.data.LatLon;
-import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
 
 /**
  * Geometry approximating the intersection of Sentinel Road and Murray Ross Parkway
@@ -32,9 +23,6 @@ import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
  */
 public class SentinelTrailCrossingRoutingTest {
 
-	private static final String MAP = "src/test/resources/routing/sentinel_trail_crossing_test.obf";
-	private static final RoutingMemoryLimits MEMORY_LIMITS = new RoutingMemoryLimits(64, 64);
-
 	// Finch Corridor Recreational Trail east of Sentinel Road
 	private static final LatLon START = new LatLon(43.7648458, -79.4997603);
 	// Sentinel Road south of Murray Ross Parkway (southbound carriageway)
@@ -47,41 +35,17 @@ public class SentinelTrailCrossingRoutingTest {
 	private static final Set<Long> LOOP_WAYS = new HashSet<>(
 			Arrays.asList(SENTINEL_NORTHBOUND, 33073980L, MURRAY_ROSS_WESTBOUND, 33073983L));
 
-	private List<Long> routeWays() throws Exception {
-		RandomAccessFile raf = new RandomAccessFile(MAP, "r");
-		try {
-			BinaryMapIndexReader[] maps = new BinaryMapIndexReader[] {
-					new BinaryMapIndexReader(raf, new File(MAP))
-			};
-			RoutingConfiguration config = RoutingConfiguration.getDefault().build("bicycle",
-					MEMORY_LIMITS, new HashMap<>());
-			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
-			fe.CALCULATE_MISSING_MAPS = false;
-			RoutingContext ctx = fe.buildRoutingContext(config, null, maps,
-					RoutePlannerFrontEnd.RouteCalculationMode.NORMAL);
-			ctx.leftSideNavigation = false;
-			List<RouteSegmentResult> segments = fe.searchRoute(ctx, START, END, Collections.emptyList()).detailed;
-			List<Long> ways = new ArrayList<>();
-			for (RouteSegmentResult seg : segments) {
-				long id = ObfConstants.getOsmObjectId(seg.getObject());
-				if (ways.isEmpty() || ways.get(ways.size() - 1) != id) {
-					ways.add(id);
-				}
-			}
-			return ways;
-		} finally {
-			raf.close();
-		}
-	}
-
 	@Test
 	public void testTrailToSouthboundSentinelUsesDirectCrossing() throws Exception {
-		List<Long> ways = routeWays();
-		assertTrue("Route should use the trail crossing: " + ways, ways.contains(TRAIL_CROSSING));
-		assertTrue("Route should enter southbound Sentinel Road: " + ways, ways.contains(SENTINEL_SOUTHBOUND));
+		RouteTestSupport.RouteResult route = RouteTestSupport.route(
+				RouteTestSupport.torontoRoadMap(), "bicycle", START, END, RouteTestSupport.params());
+		assertTrue("Route should use the trail crossing: " + route.ways,
+				route.ways.contains(TRAIL_CROSSING));
+		assertTrue("Route should enter southbound Sentinel Road: " + route.ways,
+				route.ways.contains(SENTINEL_SOUTHBOUND));
 		for (Long loopWay : LOOP_WAYS) {
-			assertFalse("Route must not detour through the intersection loop (way " + loopWay + "): " + ways,
-					ways.contains(loopWay));
+			assertFalse("Route must not detour through the intersection loop (way " + loopWay + "): " + route.ways,
+					route.ways.contains(loopWay));
 		}
 	}
 }
