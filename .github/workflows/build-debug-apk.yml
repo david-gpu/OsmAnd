@@ -68,11 +68,17 @@ jobs:
         TARGET_APP_NAME: "${{ secrets.TARGET_APP_NAME || 'OsmAnd Nightly' }}"
       run: ./gradlew assembleNightlyFreeOpenglArm64Release
     - name: Rename APK
+      id: rename-apk
       working-directory: ./OsmAnd
-      run: mv OsmAnd/build/outputs/apk/nightlyFreeOpenglArm64/release/OsmAnd-nightlyFree-opengl-arm64-release.apk OsmAnd/build/outputs/apk/nightlyFreeOpenglArm64/release/OsmAnd-nightlyFree-opengl-arm64-release-$(git log -n 1 --format='%h').apk
+      run: |
+        apk_dir=OsmAnd/build/outputs/apk/nightlyFreeOpenglArm64/release
+        apk="$apk_dir/OsmAnd-nightlyFree-opengl-arm64-release.apk"
+        renamed="$apk_dir/OsmAnd-nightlyFree-opengl-arm64-release-$(git log -n 1 --format='%h').apk"
+        mv "$apk" "$renamed"
+        echo "path=$PWD/$renamed" >> "$GITHUB_OUTPUT"
     - name: Archive APK
       uses: actions/upload-artifact@v7
       with:
-        name: debug-apk
-        path: OsmAnd/OsmAnd/build/outputs/apk/*/*/*.apk
+        path: ${{ steps.rename-apk.outputs.path }}
+        archive: false
         retention-days: 7
