@@ -860,8 +860,10 @@ public class BinaryRoutePlanner {
 		VehicleRouter turnRouter = ctx.getRouter();
 		if (turnRouter instanceof GeneralRouter && ((GeneralRouter) turnRouter).hasTurnCosts()
 				&& connectedNextSegment != null) {
+			RouteSegment turnCostSegment = ctx.loadTurnCostSegment(x, y,
+					ctx.config.memoryLimitation - ctx.memoryOverhead);
 			turnNodeContext = getTurnCostModel((GeneralRouter) turnRouter)
-					.buildNodeContext(currentSegment, connectedNextSegment, x, y);
+					.buildNodeContext(currentSegment, connectedNextSegment, turnCostSegment, x, y);
 		}
 		if (turnNodeContext != null && turnNodeContext.isConflictNode() && !doNotAddIntersections) {
 			return processConflictIntersection(ctx, graphSegments, visitedSegments, currentSegment,

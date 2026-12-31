@@ -270,6 +270,18 @@ public class RoutingContext {
 		}
 		return original;
 	}
+
+	public RouteSegment loadTurnCostSegment(int x31, int y31, long memoryLimit) {
+		long tileId = getRoutingTile(x31, y31, memoryLimit);
+		RouteSegment original = null;
+		List<RoutingSubregionTile> subregions = indexedSubregions.get(tileId);
+		if (subregions != null) {
+			for (int j = 0; j < subregions.size(); j++) {
+				original = subregions.get(j).loadTurnCostSegment(x31, y31, original);
+			}
+		}
+		return original;
+	}
 	
 	public void loadSubregionTile(final RoutingSubregionTile ts, boolean loadObjectsInMemory, List<RouteDataObject> toLoad, TLongHashSet excludeNotAllowed) {
 		long now = System.nanoTime();
@@ -303,6 +315,8 @@ public class RoutingContext {
 				if (toLoad != null) {
 					toLoad.addAll(res);
 				} else {
+					GeneralRouter turnCostRouter = config.router instanceof GeneralRouter
+							&& ((GeneralRouter) config.router).hasTurnCosts() ? (GeneralRouter) config.router : null;
 					for (RouteDataObject ro : res) {
 						if (ro != null) {
 							if (config.ambiguousConditionalTags != null) {
@@ -313,7 +327,8 @@ public class RoutingContext {
 								conditionalHelper.processConditionalTags(ro, config.routeCalculationTime);
 								closed = conditionalHelper.isClosedByOpeningHours(ro, config.routeCalculationTime);
 							}
-							if (!closed && config.router.acceptLine(ro)) {
+							boolean accepted = !closed && config.router.acceptLine(ro);
+							if (accepted) {
 								if (excludeNotAllowed != null && !excludeNotAllowed.contains(ro.getId())) {
 									// don't attach point for route precalculation
 									if (!config.router.attributes.containsKey(GeneralRouter.CHECK_ALLOW_PRIVATE_NEEDED)) {
@@ -321,6 +336,8 @@ public class RoutingContext {
 									}
 									ts.add(ro);
 								}
+							} else if (turnCostRouter != null && hasInfiniteTurnCost(turnCostRouter, ro)) {
+								ts.addTurnCostRoad(ro);
 							}
 							if (excludeNotAllowed != null && ro.getId() > 0) {
 								excludeNotAllowed.add(ro.getId());
@@ -364,6 +381,18 @@ public class RoutingContext {
 		if (calculationProgress != null) {
 			calculationProgress.timeToLoad += (System.nanoTime() - now);
 		}
+	}
+
+	private static boolean hasInfiniteTurnCost(GeneralRouter router, RouteDataObject ro) {
+		if (ro.getHighway() == null) {
+			return false;
+		}
+		for (GeneralRouter.RouteDataObjectAttribute attribute : GeneralRouter.RouteDataObjectAttribute.values()) {
+			if (attribute.isTurnCost() && Double.isInfinite(router.evaluateTurnCost(ro, attribute))) {
+				return true;
+			}
+		}
+		return false;
 	}
 	
 	public List<RoutingSubregionTile> loadAllSubregionTiles(BinaryMapIndexReader reader, RouteSubregion reg) throws IOException {
@@ -760,6 +789,7 @@ public class RoutingContext {
 		private NativeRouteSearchResult searchResult = null;
 		private int isLoaded = 0;
 		private TLongObjectMap<RouteSegment> routes = null;
+		private TLongObjectMap<RouteSegment> turnCostRoutes = null;
 		private TLongHashSet excludedIds = null;
 
 		public RoutingSubregionTile(RouteSubregion subregion) {
@@ -833,6 +863,20 @@ public class RoutingContext {
 			return original;
 		}
 
+		private RouteSegment loadTurnCostSegment(int x31, int y31, RouteSegment original) {
+			access++;
+			if (turnCostRoutes != null) {
+				long l = (((long) x31) << 31) + (long) y31;
+				RouteSegment segment = turnCostRoutes.get(l);
+				while (segment != null) {
+					segment.next = original;
+					original = segment;
+					segment = segment.nextLoaded;
+				}
+			}
+			return original;
+		}
+
 		private static boolean isExcluded(long id, List<RoutingSubregionTile> subregions, int subregionIndex) {
 			for (int i = 0; i < subregionIndex; i++ ) {
 				if (subregions.get(i).excludedIds != null && subregions.get(i).excludedIds.contains(id)) {
@@ -865,26 +909,40 @@ public class RoutingContext {
 			}
 			searchResult = null;
 			routes = null;
+			turnCostRoutes = null;
 			excludedIds = null;
 		}
 		
 		public void setLoadedNonNative(){
 			isLoaded = Math.abs(isLoaded) + 1;
 			routes = new TLongObjectHashMap<BinaryRoutePlanner.RouteSegment>();
+			turnCostRoutes = null;
 			tileStatistics = new TileStatistics();
 		}
 		
 		public void add(RouteDataObject ro) {
 			tileStatistics.addObject(ro);
+			addToIndex(routes, ro);
+		}
+
+		public void addTurnCostRoad(RouteDataObject ro) {
+			if (turnCostRoutes == null) {
+				turnCostRoutes = new TLongObjectHashMap<BinaryRoutePlanner.RouteSegment>();
+			}
+			tileStatistics.addObject(ro);
+			addToIndex(turnCostRoutes, ro);
+		}
+
+		private static void addToIndex(TLongObjectMap<RouteSegment> index, RouteDataObject ro) {
 			for (int i = 0; i < ro.pointsX.length; i++) {
 				int x31 = ro.getPoint31XTile(i);
 				int y31 = ro.getPoint31YTile(i);
 				long l = (((long) x31) << 31) + (long) y31;
 				RouteSegment segment = new RouteSegment(ro, i);
-				if (!routes.containsKey(l)) {
-					routes.put(l, segment);
+				if (!index.containsKey(l)) {
+					index.put(l, segment);
 				} else {
-					RouteSegment orig = routes.get(l);
+					RouteSegment orig = index.get(l);
 					while (orig.nextLoaded != null) {
 						orig = orig.nextLoaded;
 					}

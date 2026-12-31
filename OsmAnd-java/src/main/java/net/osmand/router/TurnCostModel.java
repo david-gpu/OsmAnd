@@ -26,14 +26,24 @@ public class TurnCostModel {
 
 	public NodeContext buildNodeContext(RouteSegment currentSegment, RouteSegment connectedNextSegment,
 			int nodeX, int nodeY) {
+		return buildNodeContext(currentSegment, connectedNextSegment, null, nodeX, nodeY);
+	}
+
+	public NodeContext buildNodeContext(RouteSegment currentSegment, RouteSegment connectedNextSegment,
+			RouteSegment turnCostSegment, int nodeX, int nodeY) {
 		NodeContext context = new NodeContext();
-		RouteSegment segment = connectedNextSegment;
+		addNodeContextSegments(context, connectedNextSegment, nodeX, nodeY);
+		addNodeContextSegments(context, turnCostSegment, nodeX, nodeY);
+		return context;
+	}
+
+	private static void addNodeContextSegments(NodeContext context, RouteSegment segment,
+			int nodeX, int nodeY) {
 		while (segment != null) {
 			addLeg(context, segment.initRouteSegment(true), nodeX, nodeY);
 			addLeg(context, segment.initRouteSegment(false), nodeX, nodeY);
 			segment = segment.getNext();
 		}
-		return context;
 	}
 
 	private static void addLeg(NodeContext context, RouteSegment out, int nodeX, int nodeY) {
