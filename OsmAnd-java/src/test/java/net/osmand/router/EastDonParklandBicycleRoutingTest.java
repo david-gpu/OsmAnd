@@ -1,5 +1,7 @@
 package net.osmand.router;
 
+import static org.junit.Assert.assertTrue;
+
 import java.util.Locale;
 
 import org.junit.Test;
@@ -21,9 +23,11 @@ public class EastDonParklandBicycleRoutingTest {
 	public void testRouteFollowsPavedMultiusePathwayAndAvoidsUnpavedPath() throws Exception {
 		RouteTestSupport.RouteResult route = RouteTestSupport.route(
 				RouteTestSupport.torontoRoadMap(), "bicycle", START, DESTINATION,
-				RouteTestSupport.params());
+				RouteTestSupport.params(GeneralRouter.USE_HEIGHT_OBSTACLES, "true"));
 		String context = String.format(Locale.US, "start %s -> destination %s (ways=%s)",
 				START, DESTINATION, route.ways);
+
+		assertTrue(context + " has no elevation data", route.hasElevation);
 
 		RouteTestSupport.assertIncludesLocation(route, INCLUDED_POINT_1, RADIUS_METERS, context);
 		RouteTestSupport.assertIncludesLocation(route, INCLUDED_POINT_2, RADIUS_METERS, context);
