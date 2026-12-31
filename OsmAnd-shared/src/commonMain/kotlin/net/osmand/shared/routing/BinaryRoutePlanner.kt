@@ -768,7 +768,8 @@ class BinaryRoutePlanner {
 		val turnNodeContext = if (turnRouter is GeneralRouter && turnRouter.hasTurnCosts() &&
 			connectedNextSegment != null
 		) {
-			getTurnCostModel(turnRouter).buildNodeContext(currentSegment, connectedNextSegment, x, y)
+			val turnCostSegment = ctx.loadTurnCostSegment(x, y, ctx.config.memoryLimitation - ctx.memoryOverhead)
+			getTurnCostModel(turnRouter).buildNodeContext(currentSegment, connectedNextSegment, turnCostSegment, x, y)
 		} else {
 			null
 		}

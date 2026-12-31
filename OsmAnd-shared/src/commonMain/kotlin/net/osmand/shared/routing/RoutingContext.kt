@@ -233,6 +233,18 @@ class RoutingContext : RoutingRequest {
 		return original
 	}
 
+	fun loadTurnCostSegment(x31: Int, y31: Int, memoryLimit: Long): RouteSegment? {
+		val tileId = getRoutingTile(x31, y31, memoryLimit)
+		var original: RouteSegment? = null
+		val subregions = indexedSubregions[tileId]
+		if (subregions != null) {
+			for (j in subregions.indices) {
+				original = subregions[j].loadTurnCostSegment(x31, y31, original)
+			}
+		}
+		return original
+	}
+
 	fun loadSubregionTile(ts: RoutingSubregionTile, toLoad: MutableList<RouteDataObject>?, excludeNotAllowed: KTLongHashSet?) {
 		val now = nanoTime()
 		val wasUnloaded = ts.isUnloaded()
@@ -271,6 +283,7 @@ class RoutingContext : RoutingRequest {
 			}
 		} else {
 			val conditionalTime = conditionalTime()
+			val turnCostRouter = (config.router as? GeneralRouter)?.takeIf { it.hasTurnCosts() }
 			for (ro in res) {
 				if (ro != null) {
 					val ambiguousConditionalTags = config.ambiguousConditionalTags
@@ -282,7 +295,8 @@ class RoutingContext : RoutingRequest {
 						conditionalHelper.processConditionalTags(ro, conditionalTime)
 						closed = conditionalHelper.isClosedByOpeningHours(ro, conditionalTime)
 					}
-					if (!closed && config.router.acceptLine(ro)) {
+					val accepted = !closed && config.router.acceptLine(ro)
+					if (accepted) {
 						if (excludeNotAllowed != null && !excludeNotAllowed.contains(ro.getId())) {
 							// don't attach point for route precalculation
 							if (!config.router.attributes.containsKey(GeneralRouter.CHECK_ALLOW_PRIVATE_NEEDED)) {
@@ -290,6 +304,8 @@ class RoutingContext : RoutingRequest {
 							}
 							ts.add(ro)
 						}
+					} else if (turnCostRouter != null && hasInfiniteTurnCost(turnCostRouter, ro)) {
+						ts.addTurnCostRoad(ro)
 					}
 					if (excludeNotAllowed != null && ro.getId() > 0) {
 						excludeNotAllowed.add(ro.getId())
@@ -325,6 +341,18 @@ class RoutingContext : RoutingRequest {
 		if (progress != null) {
 			progress.timeToLoad += (nanoTime() - now)
 		}
+	}
+
+	private fun hasInfiniteTurnCost(router: GeneralRouter, ro: RouteDataObject): Boolean {
+		if (ro.getHighway() == null) {
+			return false
+		}
+		for (attribute in GeneralRouter.RouteDataObjectAttribute.entries) {
+			if (attribute.isTurnCost() && router.evaluateTurnCost(ro, attribute).isInfinite()) {
+				return true
+			}
+		}
+		return false
 	}
 
 	fun loadAllSubregionTiles(reader: BinaryMapIndexReader, reg: RouteSubregion): List<RoutingSubregionTile> {
@@ -659,6 +687,7 @@ class RoutingContext : RoutingRequest {
 
 		private var isLoaded = 0
 		private var routes: KTLongObjectMap<RouteSegment>? = null
+		private var turnCostRoutes: KTLongObjectMap<RouteSegment>? = null
 		internal var excludedIds: KTLongHashSet? = null
 
 		fun getRoutes(): KTLongObjectMap<RouteSegment>? = routes
@@ -714,6 +743,22 @@ class RoutingContext : RoutingRequest {
 			return original
 		}
 
+		internal fun loadTurnCostSegment(x31: Int, y31: Int, originalArg: RouteSegment?): RouteSegment? {
+			access++
+			var original = originalArg
+			val routes = turnCostRoutes
+			if (routes != null) {
+				val l = (x31.toLong() shl 31) + y31.toLong()
+				var segment = routes[l]
+				while (segment != null) {
+					segment.next = original
+					original = segment
+					segment = segment.nextLoaded
+				}
+			}
+			return original
+		}
+
 		fun isLoaded(): Boolean = isLoaded > 0
 
 		fun getUnloadCont(): Int = abs(isLoaded)
@@ -727,26 +772,37 @@ class RoutingContext : RoutingRequest {
 				isLoaded = -abs(isLoaded)
 			}
 			routes = null
+			turnCostRoutes = null
 			excludedIds = null
 		}
 
 		fun setLoadedNonNative() {
 			isLoaded = abs(isLoaded) + 1
 			routes = KTLongObjectMap()
+			turnCostRoutes = null
 			tileStatistics = TileStatistics()
 		}
 
 		fun add(ro: RouteDataObject) {
 			tileStatistics.addObject(ro)
-			val routes = this.routes!!
+			addToIndex(routes!!, ro)
+		}
+
+		internal fun addTurnCostRoad(ro: RouteDataObject) {
+			val routes = turnCostRoutes ?: KTLongObjectMap<RouteSegment>().also { turnCostRoutes = it }
+			tileStatistics.addObject(ro)
+			addToIndex(routes, ro)
+		}
+
+		private fun addToIndex(index: KTLongObjectMap<RouteSegment>, ro: RouteDataObject) {
 			for (i in 0 until ro.getPointsLength()) {
 				val x31 = ro.getPoint31XTile(i)
 				val y31 = ro.getPoint31YTile(i)
 				val l = (x31.toLong() shl 31) + y31.toLong()
 				val segment = RouteSegment(ro, i)
-				val orig = routes[l]
+				val orig = index[l]
 				if (orig == null) {
-					routes.put(l, segment)
+					index.put(l, segment)
 				} else {
 					var last: RouteSegment = orig
 					while (true) {

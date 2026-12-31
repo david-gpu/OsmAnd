@@ -10,14 +10,28 @@ class TurnCostModel(private val router: GeneralRouter) {
 	fun buildNodeContext(
 		currentSegment: RouteSegment, connectedNextSegment: RouteSegment?, nodeX: Int, nodeY: Int
 	): NodeContext {
+		return buildNodeContext(currentSegment, connectedNextSegment, null, nodeX, nodeY)
+	}
+
+	fun buildNodeContext(
+		currentSegment: RouteSegment, connectedNextSegment: RouteSegment?, turnCostSegment: RouteSegment?,
+		nodeX: Int, nodeY: Int
+	): NodeContext {
 		val context = NodeContext()
-		var segment = connectedNextSegment
+		addNodeContextSegments(context, connectedNextSegment, nodeX, nodeY)
+		addNodeContextSegments(context, turnCostSegment, nodeX, nodeY)
+		return context
+	}
+
+	private fun addNodeContextSegments(
+		context: NodeContext, segmentArg: RouteSegment?, nodeX: Int, nodeY: Int
+	) {
+		var segment = segmentArg
 		while (segment != null) {
 			addLeg(context, segment.initRouteSegment(true), nodeX, nodeY)
 			addLeg(context, segment.initRouteSegment(false), nodeX, nodeY)
 			segment = segment.next
 		}
-		return context
 	}
 
 	private fun addLeg(context: NodeContext, out: RouteSegment?, nodeX: Int, nodeY: Int) {
