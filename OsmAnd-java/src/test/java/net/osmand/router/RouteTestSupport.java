@@ -34,6 +34,7 @@ import net.osmand.binary.ObfConstants;
 import net.osmand.binary.RouteDataObject;
 import net.osmand.data.LatLon;
 import net.osmand.router.RoutingConfiguration.RoutingMemoryLimits;
+import net.osmand.util.Algorithms;
 import net.osmand.util.MapUtils;
 
 final class RouteTestSupport {
@@ -152,6 +153,82 @@ final class RouteTestSupport {
 		throw new IOException("Archive " + zipPath + " does not contain " + TORONTO_ROAD_MAP_NAME);
 	}
 
+	private static boolean useLiveUpdates() {
+		String property = System.getProperty("osmand.live.updates");
+		if (property != null) {
+			return !"false".equalsIgnoreCase(property);
+		}
+		String env = System.getenv("OSMAND_LIVE_UPDATES");
+		if (env != null) {
+			return !"0".equals(env) && !"false".equalsIgnoreCase(env);
+		}
+		return true;
+	}
+
+	private static String regionName(String fileName) {
+		String name = Algorithms.getFileNameWithoutExtensionAndRoadSuffix(fileName);
+		int end = name.length();
+		while (end > 0) {
+			char c = name.charAt(end - 1);
+			if (Character.isDigit(c) || c == '_') {
+				end--;
+			} else {
+				break;
+			}
+		}
+		return name.substring(0, end);
+	}
+
+	private static List<File> liveUpdateFiles(File baseMap) {
+		if (!useLiveUpdates()) {
+			return Collections.emptyList();
+		}
+		String region = regionName(baseMap.getName());
+		File liveDir = new File(MAPS_DIR, "live");
+		File[] files = liveDir.listFiles();
+		if (files == null) {
+			return Collections.emptyList();
+		}
+		String prefix = region + "_";
+		List<File> result = new ArrayList<>();
+		for (File file : files) {
+			String name = file.getName();
+			if (!file.isFile() || !name.startsWith(prefix) || !name.endsWith(".obf")) {
+				continue;
+			}
+			String suffix = name.substring(prefix.length(), name.length() - ".obf".length());
+			if (isUpdateDateSuffix(suffix)) {
+				result.add(file);
+			}
+		}
+		Set<String> monthlyMonths = new LinkedHashSet<>();
+		for (File file : result) {
+			String suffix = file.getName().substring(prefix.length(), file.getName().length() - ".obf".length());
+			if (suffix.endsWith("00")) {
+				monthlyMonths.add(suffix.substring(0, 5));
+			}
+		}
+		result.removeIf(file -> {
+			String suffix = file.getName().substring(prefix.length(), file.getName().length() - ".obf".length());
+			return !suffix.endsWith("00") && monthlyMonths.contains(suffix.substring(0, 5));
+		});
+		result.sort((left, right) -> right.getName().compareTo(left.getName()));
+		return result;
+	}
+
+	private static boolean isUpdateDateSuffix(String suffix) {
+		if (suffix.length() != 8 || suffix.charAt(2) != '_' || suffix.charAt(5) != '_') {
+			return false;
+		}
+		for (int i = 0; i < suffix.length(); i++) {
+			char c = suffix.charAt(i);
+			if (i != 2 && i != 5 && !Character.isDigit(c)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	static Map<String, String> params(String... keyValues) {
 		Map<String, String> params = new HashMap<>();
 		for (int i = 0; i + 1 < keyValues.length; i += 2) {
@@ -194,11 +271,26 @@ final class RouteTestSupport {
 			List<LatLon> intermediates, Map<String, String> params, int planRoadDirection,
 			boolean hhOnly) throws Exception {
 		File mapFile = new File(map);
-		RandomAccessFile raf = new RandomAccessFile(mapFile, "r");
+		List<RandomAccessFile> openFiles = new ArrayList<>();
 		try {
-			BinaryMapIndexReader[] maps = new BinaryMapIndexReader[] {
-					new BinaryMapIndexReader(raf, mapFile)
-			};
+			List<BinaryMapIndexReader> readers = new ArrayList<>();
+			RandomAccessFile baseRaf = new RandomAccessFile(mapFile, "r");
+			openFiles.add(baseRaf);
+			BinaryMapIndexReader baseReader = new BinaryMapIndexReader(baseRaf, mapFile);
+			long baseDate = baseReader.getDateCreated();
+			for (File updateFile : liveUpdateFiles(mapFile)) {
+				RandomAccessFile updateRaf = new RandomAccessFile(updateFile, "r");
+				openFiles.add(updateRaf);
+				BinaryMapIndexReader updateReader = new BinaryMapIndexReader(updateRaf, updateFile);
+				if (baseDate > 0 && updateReader.getDateCreated() > 0 && updateReader.getDateCreated() <= baseDate) {
+					openFiles.remove(updateRaf);
+					updateRaf.close();
+					continue;
+				}
+				readers.add(updateReader);
+			}
+			readers.add(baseReader);
+			BinaryMapIndexReader[] maps = readers.toArray(new BinaryMapIndexReader[0]);
 			RoutingConfiguration config = RoutingConfiguration.getDefault().build(profile, MEMORY_LIMITS, params);
 			config.planRoadDirection = planRoadDirection;
 			RoutePlannerFrontEnd fe = new RoutePlannerFrontEnd();
@@ -238,7 +330,12 @@ final class RouteTestSupport {
 			}
 			return result;
 		} finally {
-			raf.close();
+			for (RandomAccessFile openFile : openFiles) {
+				try {
+					openFile.close();
+				} catch (IOException ignored) {
+				}
+			}
 		}
 	}
 
