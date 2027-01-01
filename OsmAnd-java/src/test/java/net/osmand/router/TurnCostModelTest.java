@@ -248,6 +248,38 @@ public class TurnCostModelTest {
 		}
 	}
 
+	@Test
+	public void testTurnCostsAreMonotonicWithRoadDanger() throws Exception {
+		GeneralRouter router = router("bicycle");
+		String[] leastToMostDangerous = {
+				"residential", "unclassified", "tertiary_link", "tertiary",
+				"secondary_link", "secondary", "primary_link", "primary",
+				"trunk_link", "trunk", "motorway_link", "motorway"
+		};
+		GeneralRouter.RouteDataObjectAttribute[] attributes = {
+				GeneralRouter.RouteDataObjectAttribute.UNPROTECTED_LEFT_TURN_COST,
+				GeneralRouter.RouteDataObjectAttribute.PROTECTED_LEFT_TURN_COST,
+				GeneralRouter.RouteDataObjectAttribute.UNPROTECTED_RIGHT_TURN_COST,
+				GeneralRouter.RouteDataObjectAttribute.PROTECTED_RIGHT_TURN_COST,
+				GeneralRouter.RouteDataObjectAttribute.UNPROTECTED_STRAIGHT_COST,
+				GeneralRouter.RouteDataObjectAttribute.PROTECTED_STRAIGHT_COST,
+				GeneralRouter.RouteDataObjectAttribute.UNPROTECTED_UTURN_COST,
+				GeneralRouter.RouteDataObjectAttribute.PROTECTED_UTURN_COST
+		};
+		RouteRegion region = new RouteRegion();
+		for (GeneralRouter.RouteDataObjectAttribute attribute : attributes) {
+			double previous = 0;
+			String previousRoad = null;
+			for (String highway : leastToMostDangerous) {
+				double cost = router.evaluateTurnCost(road(region, highway, NORTH, false), attribute);
+				assertTrue("Turn cost for " + highway + " (" + cost + ") must be >= " + previousRoad + " ("
+						+ previous + ") for " + attribute, cost >= previous);
+				previous = cost;
+				previousRoad = highway;
+			}
+		}
+	}
+
 	private static GeneralRouter testRouter() throws Exception {
 		String[] attributes = {
 				"unprotectedLeftTurnCost", "protectedLeftTurnCost",
