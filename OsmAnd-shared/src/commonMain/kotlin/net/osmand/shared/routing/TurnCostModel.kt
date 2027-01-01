@@ -83,6 +83,11 @@ class TurnCostModel(private val router: GeneralRouter) {
 		} else {
 			incomingSegment.getSegmentStart().toInt()
 		}
+		val outgoingNodePoint = if (reverseWaySearch) {
+			outgoingSegment.getSegmentEnd().toInt()
+		} else {
+			outgoingSegment.getSegmentStart().toInt()
+		}
 		val outgoingOtherPoint = if (reverseWaySearch) {
 			outgoingSegment.getSegmentStart().toInt()
 		} else {
@@ -101,8 +106,26 @@ class TurnCostModel(private val router: GeneralRouter) {
 			outgoingRoad.getPoint31YTile(outgoingOtherPoint)
 		)
 		val aheadDirection = KMapUtils.alignAngleDifference(incomingBearing + PI)
-		val deflection = KMapUtils.alignAngleDifference(outgoingBearing - aheadDirection)
-		val movementType = classifyMovement(deflection)
+		val outgoingDeflection = KMapUtils.alignAngleDifference(outgoingBearing - aheadDirection)
+
+		val legs = mutableListOf<Leg>()
+		nodeContext?.legs?.let { legs.addAll(it) }
+		var matchedOutgoingLeg: Leg? = null
+		for (leg in legs) {
+			if (leg.road.getId() == outgoingRoad.getId() &&
+				leg.nodePoint == outgoingNodePoint &&
+				leg.otherPoint == outgoingOtherPoint
+			) {
+				matchedOutgoingLeg = leg
+				break
+			}
+		}
+		val outgoingLeg = matchedOutgoingLeg ?: Leg(
+			outgoingRoad, outgoingNodePoint, outgoingOtherPoint, outgoingBearing
+		).also { legs.add(it) }
+		val frontLeg = selectFrontLeg(incomingRoad, aheadDirection, legs)
+		val outgoingSector = classifySector(outgoingLeg, outgoingDeflection, frontLeg)
+		val movementType = movementTypeForSector(outgoingSector)
 		if (movementType == MovementType.STRAIGHT && (nodeContext == null || !nodeContext.isConflictNode())) {
 			return 0.0
 		}
@@ -117,10 +140,10 @@ class TurnCostModel(private val router: GeneralRouter) {
 
 		val roads = mutableListOf<SectorRoad>()
 		addRoad(roads, Sector.BACK, incomingRoad)
-		addRoad(roads, classifySector(deflection), outgoingRoad)
+		addRoad(roads, outgoingSector, outgoingRoad)
 		nodeContext?.legs?.forEach { leg ->
 			val legDeflection = KMapUtils.alignAngleDifference(leg.bearing - aheadDirection)
-			addRoad(roads, classifySector(legDeflection), leg.road)
+			addRoad(roads, classifySector(leg, legDeflection, frontLeg), leg.road)
 		}
 		var maxCost = 0.0
 		for (road in roads) {
@@ -138,30 +161,70 @@ class TurnCostModel(private val router: GeneralRouter) {
 		return maxCost
 	}
 
-	private fun addRoad(roads: MutableList<SectorRoad>, sector: Sector, road: RouteDataObject) {
-		roads.add(SectorRoad(sector, road))
+	private fun selectFrontLeg(
+		incomingRoad: RouteDataObject, aheadDirection: Double, legs: List<Leg>
+	): Leg? {
+		val candidates = legs.filter {
+			abs(KMapUtils.alignAngleDifference(it.bearing - aheadDirection)) <= STRAIGHT_ANGLE + ANGLE_EPS
+		}
+		if (candidates.isEmpty()) {
+			return null
+		}
+		val incomingName = incomingRoad.getValue("name")
+		val namedCandidates = if (!incomingName.isNullOrEmpty()) {
+			candidates.filter { incomingName == it.road.getValue("name") }
+		} else {
+			emptyList()
+		}
+		val pool = if (namedCandidates.isNotEmpty()) namedCandidates else candidates
+		var best: Leg? = null
+		var bestDeflection = 0.0
+		for (candidate in pool) {
+			val current = best
+			val candidateDeflection = abs(
+				KMapUtils.alignAngleDifference(candidate.bearing - aheadDirection)
+			)
+			if (current == null || candidateDeflection < bestDeflection - ANGLE_EPS ||
+				(abs(candidateDeflection - bestDeflection) <= ANGLE_EPS &&
+					isDeterministicTieBreakWinner(candidate, current))
+			) {
+				best = candidate
+				bestDeflection = candidateDeflection
+			}
+		}
+		return best
 	}
 
-	private fun classifyMovement(deflection: Double): MovementType {
-		val absDeflection = abs(deflection)
-		if (absDeflection <= STRAIGHT_ANGLE + ANGLE_EPS) {
-			return MovementType.STRAIGHT
+	private fun isDeterministicTieBreakWinner(candidate: Leg, current: Leg): Boolean {
+		if (candidate.road.getId() != current.road.getId()) {
+			return candidate.road.getId() < current.road.getId()
 		}
-		if (absDeflection >= UTURN_ANGLE - ANGLE_EPS) {
-			return MovementType.UTURN
+		if (candidate.nodePoint != current.nodePoint) {
+			return candidate.nodePoint < current.nodePoint
 		}
-		return if (deflection < 0) MovementType.LEFT else MovementType.RIGHT
+		return candidate.otherPoint < current.otherPoint
 	}
 
-	private fun classifySector(deflection: Double): Sector {
-		val absDeflection = abs(deflection)
-		if (absDeflection <= STRAIGHT_ANGLE + ANGLE_EPS) {
+	private fun classifySector(leg: Leg, deflection: Double, frontLeg: Leg?): Sector {
+		if (leg === frontLeg) {
 			return Sector.FRONT
 		}
+		val absDeflection = abs(deflection)
 		if (absDeflection >= UTURN_ANGLE - ANGLE_EPS) {
 			return Sector.BACK
 		}
 		return if (deflection < 0) Sector.INNER else Sector.OUTER
+	}
+
+	private fun movementTypeForSector(sector: Sector): MovementType = when (sector) {
+		Sector.FRONT -> MovementType.STRAIGHT
+		Sector.INNER -> MovementType.LEFT
+		Sector.OUTER -> MovementType.RIGHT
+		Sector.BACK -> MovementType.UTURN
+	}
+
+	private fun addRoad(roads: MutableList<SectorRoad>, sector: Sector, road: RouteDataObject) {
+		roads.add(SectorRoad(sector, road))
 	}
 
 	private fun getSectors(

@@ -88,6 +88,9 @@ public class TurnCostModel {
 		int incomingOtherPoint = reverseWaySearch
 				? incomingSegment.getSegmentEnd()
 				: incomingSegment.getSegmentStart();
+		int outgoingNodePoint = reverseWaySearch
+				? outgoingSegment.getSegmentEnd()
+				: outgoingSegment.getSegmentStart();
 		int outgoingOtherPoint = reverseWaySearch
 				? outgoingSegment.getSegmentStart()
 				: outgoingSegment.getSegmentEnd();
@@ -100,8 +103,28 @@ public class TurnCostModel {
 				outgoingRoad.getPoint31XTile(outgoingOtherPoint),
 				outgoingRoad.getPoint31YTile(outgoingOtherPoint));
 		double aheadDirection = MapUtils.alignAngleDifference(incomingBearing + Math.PI);
-		double deflection = MapUtils.alignAngleDifference(outgoingBearing - aheadDirection);
-		MovementType movementType = classifyMovement(deflection);
+		double outgoingDeflection = MapUtils.alignAngleDifference(outgoingBearing - aheadDirection);
+
+		List<Leg> legs = new ArrayList<>();
+		if (nodeContext != null) {
+			legs.addAll(nodeContext.legs);
+		}
+		Leg outgoingLeg = null;
+		for (Leg leg : legs) {
+			if (leg.road.getId() == outgoingRoad.getId()
+					&& leg.nodePoint == outgoingNodePoint
+					&& leg.otherPoint == outgoingOtherPoint) {
+				outgoingLeg = leg;
+				break;
+			}
+		}
+		if (outgoingLeg == null) {
+			outgoingLeg = new Leg(outgoingRoad, outgoingNodePoint, outgoingOtherPoint, outgoingBearing);
+			legs.add(outgoingLeg);
+		}
+		Leg frontLeg = selectFrontLeg(incomingRoad, aheadDirection, legs);
+		Sector outgoingSector = classifySector(outgoingLeg, outgoingDeflection, frontLeg);
+		MovementType movementType = movementTypeForSector(outgoingSector);
 		if (movementType == MovementType.STRAIGHT && (nodeContext == null || !nodeContext.isConflictNode())) {
 			return 0;
 		}
@@ -114,11 +137,11 @@ public class TurnCostModel {
 
 		List<SectorRoad> roads = new ArrayList<>();
 		addRoad(roads, Sector.BACK, incomingRoad);
-		addRoad(roads, classifySector(deflection), outgoingRoad);
+		addRoad(roads, outgoingSector, outgoingRoad);
 		if (nodeContext != null) {
 			for (Leg leg : nodeContext.legs) {
 				double legDeflection = MapUtils.alignAngleDifference(leg.bearing - aheadDirection);
-				addRoad(roads, classifySector(legDeflection), leg.road);
+				addRoad(roads, classifySector(leg, legDeflection, frontLeg), leg.road);
 			}
 		}
 		double maxCost = 0;
@@ -137,30 +160,83 @@ public class TurnCostModel {
 		return maxCost;
 	}
 
-	private static void addRoad(List<SectorRoad> roads, Sector sector, RouteDataObject road) {
-		roads.add(new SectorRoad(sector, road));
+	private static Leg selectFrontLeg(RouteDataObject incomingRoad, double aheadDirection, List<Leg> legs) {
+		List<Leg> candidates = new ArrayList<>();
+		for (Leg leg : legs) {
+			double legDeflection = MapUtils.alignAngleDifference(leg.bearing - aheadDirection);
+			if (Math.abs(legDeflection) <= STRAIGHT_ANGLE + ANGLE_EPS) {
+				candidates.add(leg);
+			}
+		}
+		if (candidates.isEmpty()) {
+			return null;
+		}
+		String incomingName = incomingRoad.getValue("name");
+		List<Leg> pool = candidates;
+		if (incomingName != null && !incomingName.isEmpty()) {
+			List<Leg> namedCandidates = new ArrayList<>();
+			for (Leg candidate : candidates) {
+				String candidateName = candidate.road.getValue("name");
+				if (incomingName.equals(candidateName)) {
+					namedCandidates.add(candidate);
+				}
+			}
+			if (!namedCandidates.isEmpty()) {
+				pool = namedCandidates;
+			}
+		}
+		Leg best = null;
+		double bestDeflection = 0;
+		for (Leg candidate : pool) {
+			double candidateDeflection = Math.abs(
+					MapUtils.alignAngleDifference(candidate.bearing - aheadDirection));
+			if (best == null || candidateDeflection < bestDeflection - ANGLE_EPS
+					|| (Math.abs(candidateDeflection - bestDeflection) <= ANGLE_EPS
+							&& isDeterministicTieBreakWinner(candidate, best))) {
+				best = candidate;
+				bestDeflection = candidateDeflection;
+			}
+		}
+		return best;
 	}
 
-	private static MovementType classifyMovement(double deflection) {
-		double abs = Math.abs(deflection);
-		if (abs <= STRAIGHT_ANGLE + ANGLE_EPS) {
-			return MovementType.STRAIGHT;
+	private static boolean isDeterministicTieBreakWinner(Leg candidate, Leg current) {
+		if (candidate.road.getId() != current.road.getId()) {
+			return candidate.road.getId() < current.road.getId();
 		}
-		if (abs >= UTURN_ANGLE - ANGLE_EPS) {
-			return MovementType.UTURN;
+		if (candidate.nodePoint != current.nodePoint) {
+			return candidate.nodePoint < current.nodePoint;
 		}
-		return deflection < 0 ? MovementType.LEFT : MovementType.RIGHT;
+		return candidate.otherPoint < current.otherPoint;
 	}
 
-	private static Sector classifySector(double deflection) {
-		double abs = Math.abs(deflection);
-		if (abs <= STRAIGHT_ANGLE + ANGLE_EPS) {
+	private static Sector classifySector(Leg leg, double deflection, Leg frontLeg) {
+		if (leg == frontLeg) {
 			return Sector.FRONT;
 		}
+		double abs = Math.abs(deflection);
 		if (abs >= UTURN_ANGLE - ANGLE_EPS) {
 			return Sector.BACK;
 		}
 		return deflection < 0 ? Sector.INNER : Sector.OUTER;
+	}
+
+	private static MovementType movementTypeForSector(Sector sector) {
+		switch (sector) {
+			case FRONT:
+				return MovementType.STRAIGHT;
+			case INNER:
+				return MovementType.LEFT;
+			case OUTER:
+				return MovementType.RIGHT;
+			case BACK:
+			default:
+				return MovementType.UTURN;
+		}
+	}
+
+	private static void addRoad(List<SectorRoad> roads, Sector sector, RouteDataObject road) {
+		roads.add(new SectorRoad(sector, road));
 	}
 
 	private static EnumSet<Sector> getSectors(MovementType movementType, boolean protectedApproach,

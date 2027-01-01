@@ -123,6 +123,152 @@ public class TurnCostModelTest {
 	}
 
 	@Test
+	public void testNameMatchSelectsSingleFrontLeg() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, true, true);
+		RouteDataObject namedFront = namedRoad(region, "residential", "Main", 17, -98, false, false);
+		RouteDataObject innerSide = namedRoad(region, "secondary", null, -9, -100, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, namedFront, innerSide);
+
+		assertEquals(5.0, model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(namedFront, 0, 1),
+				false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testNoNameMatchFallsBackToClosestBearing() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, true, true);
+		RouteDataObject otherName = namedRoad(region, "secondary", "Other", -34, -94, false, false);
+		RouteDataObject closest = namedRoad(region, "residential", null, 0, -100, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, otherName, closest);
+
+		assertEquals(5.0, model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(closest, 0, 1),
+				false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testMultipleNameMatchesUseClosestBearing() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, true, true);
+		RouteDataObject leftMatch = namedRoad(region, "secondary", "Main", -34, -94, false, false);
+		RouteDataObject closestMatch = namedRoad(region, "residential", "Main", 0, -100, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, leftMatch, closestMatch);
+
+		assertEquals(5.0, model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(closestMatch, 0, 1),
+				false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testLosingNearAheadLeftLegBecomesInner() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, true, true);
+		RouteDataObject front = namedRoad(region, "residential", "Main", 0, -100, false, false);
+		RouteDataObject leftLoser = namedRoad(region, "secondary", null, -9, -100, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, front, leftLoser);
+
+		assertEquals(5.0, model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(front, 0, 1),
+				false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testLosingNearAheadRightLegBecomesOuter() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, true, true);
+		RouteDataObject front = namedRoad(region, "residential", "Main", 0, -100, false, false);
+		RouteDataObject rightLoser = namedRoad(region, "secondary", null, 9, -100, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, front, rightLoser);
+
+		assertEquals(Double.POSITIVE_INFINITY, model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(front, 0, 1),
+				false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testNoFrontLegWhenNoCandidateWithinStraightAngle() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, false, true);
+		RouteDataObject outgoing = namedRoad(region, "secondary", null, 71, -71, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, outgoing);
+
+		assertEquals(5.0, model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(outgoing, 0, 1),
+				false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testMovementOntoLosingNearAheadLegUsesItsSector() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, true, true);
+		RouteDataObject front = namedRoad(region, "residential", "Main", 0, -100, false, false);
+		RouteDataObject leftLoser = namedRoad(region, "secondary", null, -9, -100, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, front, leftLoser);
+
+		assertEquals(Double.POSITIVE_INFINITY, model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(leftLoser, 0, 1),
+				false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testSameNameStraightCrossingStillUsesSideSector() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, false, true);
+		RouteDataObject outgoing = namedRoad(region, "residential", "Main", 0, -100, false, false);
+		RouteDataObject side = namedRoad(region, "secondary", null, 100, 0, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, outgoing, side);
+
+		assertEquals(Double.POSITIVE_INFINITY, model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(outgoing, 0, 1),
+				false, false, ctx), 0.001);
+	}
+
+	@Test
+	public void testReverseSearchUsesSameNameSelectedFrontLeg() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, true, true);
+		RouteDataObject namedFront = namedRoad(region, "residential", "Main", 17, -98, false, false);
+		RouteDataObject innerSide = namedRoad(region, "secondary", null, -9, -100, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, namedFront, innerSide);
+		double forward = model.calculateTurnCost(
+				new RouteSegment(incoming, 0, 1), new RouteSegment(namedFront, 0, 1),
+				false, false, ctx);
+		double reverse = model.calculateTurnCost(
+				new RouteSegment(namedFront, 1, 0), new RouteSegment(incoming, 1, 0),
+				true, false, ctx);
+
+		assertEquals(5.0, forward, 0.001);
+		assertEquals(forward, reverse, 0.001);
+	}
+
+	@Test
+	public void testLeftSideNavigationMirrorsSingleFrontSectors() throws Exception {
+		RouteRegion region = new RouteRegion();
+		RouteDataObject incoming = namedRoad(region, "residential", "Main", 0, 100, true, true);
+		RouteDataObject front = namedRoad(region, "residential", "Main", 0, -100, false, false);
+		RouteDataObject leftLoser = namedRoad(region, "secondary", null, -9, -100, false, false);
+		TurnCostModel model = new TurnCostModel(testRouter());
+		TurnCostModel.NodeContext ctx = contextWithLegs(region, incoming, front, leftLoser);
+		RouteSegment incomingSeg = new RouteSegment(incoming, 0, 1);
+		RouteSegment frontSeg = new RouteSegment(front, 0, 1);
+
+		assertEquals(5.0, model.calculateTurnCost(incomingSeg, frontSeg, false, false, ctx), 0.001);
+		assertEquals(Double.POSITIVE_INFINITY,
+				model.calculateTurnCost(incomingSeg, frontSeg, false, true, ctx), 0.001);
+	}
+
+	@Test
 	public void testProtectedLeftTurnIncludesOutgoingInnerSector() throws Exception {
 		RouteRegion region = new RouteRegion();
 		RouteDataObject incoming = road(region, "residential", SOUTH, true, true);
@@ -316,17 +462,23 @@ public class TurnCostModelTest {
 
 	private static RouteDataObject road(RouteRegion region, String highway, int direction,
 			boolean trafficSignal, boolean nodeAtEnd) {
-		RouteDataObject road = new RouteDataObject(region);
+		return namedRoad(region, highway, null, VECTORS[direction * 2], VECTORS[direction * 2 + 1],
+				trafficSignal, nodeAtEnd);
+	}
+
+	private static RouteDataObject namedRoad(RouteRegion region, String highway, String name,
+			int dx, int dy, boolean trafficSignal, boolean nodeAtEnd) {
+		RouteDataObject road = name == null ? new RouteDataObject(region)
+				: new RouteDataObject(region, new int[] { addRule(region, "name", null) },
+						new String[] { name });
 		road.id = nextRoadId++;
 		road.types = new int[] { addRule(region, "highway", highway) };
-		int x = VECTORS[direction * 2];
-		int y = VECTORS[direction * 2 + 1];
 		if (nodeAtEnd) {
-			road.pointsX = new int[] { x, 0 };
-			road.pointsY = new int[] { y, 0 };
+			road.pointsX = new int[] { dx, 0 };
+			road.pointsY = new int[] { dy, 0 };
 		} else {
-			road.pointsX = new int[] { 0, x };
-			road.pointsY = new int[] { 0, y };
+			road.pointsX = new int[] { 0, dx };
+			road.pointsY = new int[] { 0, dy };
 		}
 		if (trafficSignal) {
 			road.pointTypes = new int[2][];
@@ -345,6 +497,19 @@ public class TurnCostModelTest {
 		RouteSegment head = incomingRay;
 		incomingRay.next = outgoingRay;
 		outgoingRay.next = sideRay;
+		return model.buildNodeContext(new RouteSegment(incoming, 0, 1), head, 0, 0);
+	}
+
+	private static TurnCostModel.NodeContext contextWithLegs(RouteRegion region,
+			RouteDataObject incoming, RouteDataObject... outgoing) {
+		TurnCostModel model = new TurnCostModel(router("bicycle"));
+		RouteSegment head = new RouteSegment(incoming, 1, 0);
+		RouteSegment tail = head;
+		for (RouteDataObject road : outgoing) {
+			RouteSegment leg = new RouteSegment(road, 0, 1);
+			tail.next = leg;
+			tail = leg;
+		}
 		return model.buildNodeContext(new RouteSegment(incoming, 0, 1), head, 0, 0);
 	}
 
